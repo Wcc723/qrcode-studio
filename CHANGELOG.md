@@ -23,6 +23,8 @@ tag 在部署成功且線上驗過之後才打。
 - `scripts/seo/audit.mjs`：新增 `REMOVED_PATHS`（拿掉的網址都沒有預渲染）與逐頁的站內連結檢查（`href`、`src`、`srcset` 在 dist 裡都要找得到檔案）；
   hreflang、語言、頁尾語系列的檢查改成只有繁中；拿掉 Article 與 `<lastmod>` 的檢查，改成驗它們不存在。
 - `src/router.test.ts` 驗拿掉的網址都落到 404 頁；`src/pocketool-footer.test.ts` 改成只有繁中頁尾，驗沒有語系列、頁首沒有語言切換。
+- `src/shared/pocketool-footer/` 從正本同步到 1.4.0：共用頁尾的互連列拿掉三個外語網址（行政小幫手日文版、QR Code 製造機與 Device Tester 的英文版），
+  那些語系的頁改連繁中版。本站只有繁中頁尾，互連列的字與網址不變，產物只差 `data-pocketool-footer` 的版本號；sitemap、title、description、JSON-LD 不動。
 
 ## [1.14.1] - 2026-11-07
 

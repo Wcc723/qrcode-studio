@@ -1,4 +1,4 @@
-// 此檔由共用頁尾正本同步（版本 1.3.0），不要在這裡改。
+// 此檔由共用頁尾正本同步（版本 1.4.0），不要在這裡改。
 // 口袋工具共用頁尾的資料（契約見共用頁尾文件）。
 // 純資料加純函式、零相依：元件 PocketoolFooter.vue 與建置稽核 pocketool-footer.audit.mjs 都讀這一份，Node 可以直接 import。
 //
@@ -12,7 +12,7 @@
 //   去處由站自己算（每站的對應規則不同），這裡只檢查格式、決定 hreflang 與標記。
 
 /** 改這個資料夾的任何一個檔都要升版：minor 是加站、加語系、加欄位，patch 是改字或改樣式，major 是改結構或屬性 */
-export const POCKETOOL_FOOTER_VERSION = '1.3.0'
+export const POCKETOOL_FOOTER_VERSION = '1.4.0'
 
 export const POCKETOOL_ORIGIN = 'https://www.pocketool.app'
 
@@ -69,8 +69,8 @@ export const POCKETOOL_SITES = [
     key: 'office-tools',
     // 英文、韓文版是 noindex，不放（那些語系連繁中版）；日文版是獨立的日本市場，照放
     name: { 'zh-Hant': '行政小幫手', en: 'Office Tools', ja: '事務ツール' },
-    href: { 'zh-Hant': '/office-tools/', ja: '/office-tools/ja/' },
-    desc: { 'zh-Hant': '行事曆、民國日期、桌牌', en: 'Admin tools for Taiwan offices', ja: '和暦変換・祝日一覧', ko: '대만 사무 도구' },
+    href: { 'zh-Hant': '/office-tools/' },
+    desc: { 'zh-Hant': '行事曆、民國日期、桌牌', en: 'Admin tools for Taiwan offices', ja: '台湾の事務ツール', ko: '대만 사무 도구' },
   },
   {
     key: 'taiwan-zipcode',
@@ -82,7 +82,7 @@ export const POCKETOOL_SITES = [
   {
     key: 'qrcode-studio',
     name: { 'zh-Hant': 'QR Code 製造機', en: 'QR Code Maker' },
-    href: { 'zh-Hant': '/qrcode-studio/', en: '/qrcode-studio/en/' },
+    href: { 'zh-Hant': '/qrcode-studio/' },
     desc: { 'zh-Hant': 'QR Code 與條碼產生', en: 'QR code and barcode maker', ja: 'QRコード・バーコード作成', ko: 'QR 코드·바코드 생성' },
   },
   {
@@ -102,7 +102,7 @@ export const POCKETOOL_SITES = [
     key: 'device-tester',
     // /device-tester/ 是語言選擇頁，連各語系的工具索引
     name: { 'zh-Hant': 'Device Tester', en: 'Device Tester' },
-    href: { 'zh-Hant': '/device-tester/zh-tw/', en: '/device-tester/en/' },
+    href: { 'zh-Hant': '/device-tester/zh-tw/' },
     desc: { 'zh-Hant': '滑鼠、鍵盤、鏡頭測試', en: 'Mouse, keyboard and webcam tests', ja: 'マウス・キーボード・カメラのテスト', ko: '마우스·키보드·웹캠 테스트' },
   },
   {
