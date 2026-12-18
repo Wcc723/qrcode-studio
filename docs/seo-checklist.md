@@ -7,8 +7,9 @@
 ## A. 技術基礎（程式可驗：`npm run seo:audit`，2026-09-30 共 711 項，由 `postbuild` 綁在每次 `npm run build` 之後自動跑）
 
 - [x] ✅ robots.txt 由 hub 的 `https://www.pocketool.app/robots.txt` 統一提供（子路徑下的 robots.txt 爬蟲不會讀），本 repo 不再放 `public/robots.txt`
-- [x] ✅ sitemap.xml 存在，涵蓋所有公開路由（2026-10-15 起 25 條，含英文三頁 `/en/`、`/en/batch/`、`/en/barcode/` 與教學 `/guide/excel-qr-code-barcode/`；loc 全為 `https://www.pocketool.app/qrcode-studio/...`，build 時自動產生並排除 404）
-- [x] ✅ hreflang：中英成對的三頁（`/` 與 `/en/`、`/batch/` 與 `/en/batch/`、`/barcode/` 與 `/en/barcode/`）放 zh-Hant-TW、en、x-default（指繁中）三條、兩邊互指；其他繁中頁只有指向自己的一條（audit 逐頁斷言，規則見 AGENTS.md「中英文版」）
+- [x] ✅ sitemap.xml 存在，涵蓋所有公開路由（2026-12 網址整理後 13 條：首頁、七個類型頁、`/scan/`、`/barcode/`、`/batch/`、`/about/`、`/privacy/`；loc 全為 `https://www.pocketool.app/qrcode-studio/...`，build 時自動產生並排除 404，不寫 `<lastmod>`）
+- [x] ✅ 2026-12 拿掉的網址（`/en/`、`/en/batch/`、`/en/barcode/`、`/faq/`、`/guide/` 與七篇教學）沒有預渲染、線上回 HTTP 404，不轉址、不用 noindex；站內沒有連過去的連結（audit 的 `REMOVED_PATHS` 與逐頁站內連結檢查）
+- [x] ✅ hreflang：每頁只有指向自己的一條 zh-Hant-TW（2026-12 拿掉英文版之後沒有成對的頁；audit 逐頁斷言，見 AGENTS.md「只有繁中」）
 - [x] ✅ 每頁 canonical 值帶正確子路徑前綴（audit 逐頁斷言，非只檢查標籤存在）
 - [x] ✅ 每頁內鏈皆帶 `/qrcode-studio/` 前綴（audit 逐頁斷言，擋住 v-html 富文字繞過 Vite base 的漏網之魚）
 - [x] ✅ 每頁有唯一 `<title>`（非空、跨頁不重複）
@@ -17,8 +18,8 @@
 - [x] ✅ noindex 掃描乾淨（僅 404 頁有 `noindex, follow`，公開頁皆無）
 - [x] ✅ Open Graph（og:title/description/url/type/site_name/locale）與 Twitter 卡（card/title/description）
 - [x] ✅ **og:image / twitter:image**：`public/og-default-2.png`（1200×630，1.9.5 起；舊的 `og-default.png` 留著）已就位，`site.ogImage` 已啟用；各頁的專屬分享圖見 `scripts/brand/cards.mjs`
-- [x] ✅ JSON-LD：每頁 SoftwareApplication（QR 工具頁）/ WebApplication（`/scan/` 掃描器、`/barcode/` 條碼產生器）/ Article（教學文）+ BreadcrumbList；全站一份 Organization（App.vue），用 pocketool.app 各站共用的 `@id`（`https://www.pocketool.app/#organization`），各頁 publisher 指向它（audit 逐頁斷言 @id、name、url、logo）
-- [x] ✅ JSON-LD 與畫面文字一致（2026-09-29 全站逐頁抽查）：工具名稱、免費（price 0）、文章標題、作者、發佈與更新日期、出品方名稱都在畫面上看得到
+- [x] ✅ JSON-LD：每頁 SoftwareApplication（QR 工具頁）/ WebApplication（`/scan/` 掃描器、`/barcode/` 條碼產生器）+ BreadcrumbList（2026-12 教學拿掉後沒有 Article）；全站一份 Organization（App.vue），用 pocketool.app 各站共用的 `@id`（`https://www.pocketool.app/#organization`），各頁 publisher 指向它（audit 逐頁斷言 @id、name、url、logo）
+- [x] ✅ JSON-LD 與畫面文字一致（2026-09-29 全站逐頁抽查）：工具名稱、免費（price 0）、出品方名稱都在畫面上看得到（文章標題、作者與日期是當時教學文的檢查，教學 2026-12 拿掉）
 - [x] ✅ 隱私權政策頁存在（`/privacy`；AdSlot 目前停用，仍預留）
 
 ## B. 一次性決策（人工確認）
@@ -81,6 +82,7 @@ v1.12.0 跟全站改版一起上線：2026-11-05 部署成功（commit dacf53d�
 
 分享圖不用重畫：七頁的大標（站台預設圖以外）都還在新 title 裡，`seo:audit` 照舊對帳。`/scan/`、`/en/`、`/en/barcode/` 的 title 鎖、
 `/faq/`、`/guide/` 的品牌後綴檢查，期望值一起改成新 title。基線幾乎都是 0，四週後比的是上面那四件事；`/scan/` 與首頁再看 Bing 曝光。
+2026-12 網址整理拿掉了 `/faq/`、`/guide/`、`/en/`、`/en/barcode/`，表裡這四列只留作紀錄，不再回顧；它們的 title 檢查也跟著從 `seo:audit` 拿掉。
 
 同一天另外上線 v1.13.0（手機版說明文章與頁尾變短）：首頁與 `/url/` 以外六個類型頁的說明文章刪了開頭重複的引言
 （類型頁的引言就是 meta description，`<head>` 照留），手機卡片改緊湊、批次頁標籤紙說明與頁尾連結欄收進 `<details>`。
@@ -104,7 +106,7 @@ title 與 H1 沒有改。這句同時是說明文章的第一段，og:descriptio
 
 - 類型頁：`/wifi/`、`/vcard/`、`/text/`、`/email/`、`/phone/`、`/sms/`（`/url/` 不動：全站唯一有穩定點擊的頁，上面那次改動還在四週回顧中）
 - 工具頁：`/`（`site.ts` 的 `description`）、`/scan/`、`/barcode/`、`/batch/`、`/en/barcode/`、`/en/batch/`
-- 教學與其他：`/guide/` 與七篇教學、`/faq/`（拿掉題數：站群規則不寫數量，`count` 一起刪）
+- 教學與其他：`/guide/` 與七篇教學、`/faq/`（拿掉題數：站群規則不寫數量，`count` 一起刪；這些頁與 `/en/barcode/`、`/en/batch/` 在 2026-12 拿掉了）
 
 改後窗口與比法同上；這些頁除了 `/barcode/`、`/scan/` 在 Bing 有少量曝光（數字記在 workspace 的研究筆記），都沒有基線，比的是有沒有開始出現曝光。
 
@@ -113,7 +115,7 @@ title 與 H1 沒有改。這句同時是說明文章的第一段，og:descriptio
 ### 觀念提醒
 - GA / AdSense **不是**加速收錄的管道。真正讓站被收錄的是 **sitemap + GSC 提交 + 可爬的 HTML + 內外鏈**。
 - 新站「收不到」最常見原因是被 `noindex`、`robots.txt Disallow` 擋住，或頁面是孤島。A 區與內部連結已顧好。
-- 2026 現況：FAQ rich results 已於 2026-05-07 下架，本站已移除 FAQPage schema；FAQ 文字內容保留於首頁 / FAQ 頁 / 各類型頁（利於 UX 與長尾）。
+- 2026 現況：FAQ rich results 已於 2026-05-07 下架，本站已移除 FAQPage schema；FAQ 文字內容保留於首頁與各類型頁（利於 UX 與長尾；`/faq/` 2026-12 拿掉，幾題操作說明搬到首頁）。
 
 ### 重跑檢核
 ```bash

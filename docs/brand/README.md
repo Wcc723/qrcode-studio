@@ -2,6 +2,9 @@
 
 2026 年 9 月 26 日產品由 QR Code Studio 改名為 **QR Code 製造機**（英文 QR Code Maker），網址 `/qrcode-studio/` 不變，同時換上新的站徽。
 
+2026-12 網址整理（v1.15.0）拿掉英文版三頁、常見問題頁與教學，它們的分享圖（`og-en*.png`、`og-guide*.png`）、`cards.mjs` 的卡片、
+`site.ts` 的 `siteNameEn`／`trademarkEn` 與教學分享圖的替代文字一起拿掉。下面提到教學、英文三頁的段落是拿掉之前的做法，留著當參考。
+
 ## AGENTS.md 的硬規則
 
 2026-10-15 從 `AGENTS.md` 逐字搬來（#24：`AGENTS.md` 精簡到 20 KB 以下，免得超過 Codex 串接指令的上限）。
@@ -10,25 +13,24 @@
 2026-09-26 由 QR Code Studio 改名為 QR Code 製造機。**只換顯示的名字**：網址 slug、Worker 名、GA 的 `content_group`
 都還是 `qrcode-studio`，不要跟著改。
 
-- **唯一開關是 `src/config/site.ts`**：`name`（產品名）、`nameEn`（英文名）、`formerNames`（舊名）、`siteName`／`siteNameEn`（og:site_name）、
-  `trademark`／`trademarkEn`（商標聲明）。頁面與元件一律用 `site.name`、`site.nameEn`，不要寫死；`src/brand.test.ts` 掃原始碼，
+- **唯一開關是 `src/config/site.ts`**：`name`（產品名）、`nameEn`（英文名）、`formerNames`（舊名）、`siteName`（og:site_name）、
+  `trademark`（商標聲明）。頁面與元件一律用 `site.name`、`site.nameEn`，不要寫死；`src/brand.test.ts` 掃原始碼，
   寫死新名、英文名或舊名都會紅。
 - **舊名只出現在兩處**：JSON-LD `WebSite.alternateName`（跟英文名一起）與關於頁更新紀錄的「原名」。`seo:audit` 逐頁驗
   title、og 標籤與畫面文字沒有舊名（關於頁剛好一次）。
-- **title**：首頁與 7 個類型頁本來就沒有品牌後綴，改名不動；FAQ、教學總覽、隱私權、404 的後綴與關於頁跟著 `site.name`。
+- **title**：首頁與類型頁本來就沒有品牌後綴，改名不動；隱私權、404 的後綴與關於頁跟著 `site.name`。
   `seo:audit` 的 `PRODUCT_NAME` 刻意再寫一次、不從 `site.ts` 推導，改名時兩邊一起改。
 - **商標聲明**：名稱含 QR Code，頁尾與關於頁的「商標」一節都要有 DENSO WAVE 的註冊商標聲明（`site.trademark`），`seo:audit` 逐頁驗。
 - **站徽**：正本在 `scripts/brand/`（`logo-source.png` 與分頁圖示用的簡化版 `favicon-source.png`），`node scripts/brand/render.mjs`
-  從它們產生 `public/` 的頁首站徽、favicon、apple-touch-icon、manifest 圖示與分享圖（首頁、掃描器、條碼、批次、每個類型頁、教學總覽與每篇教學各一張，
-  英文三頁各一張，產物進版控，不進 build）。
+  從它們產生 `public/` 的頁首站徽、favicon、apple-touch-icon、manifest 圖示與分享圖（首頁、掃描器、條碼、批次、每個類型頁各一張，
+  產物進版控，不進 build）。
   manifest 圖示的 any 與 maskable 各兩張，不合寫成 `any maskable`，`seo:audit` 逐像素驗 maskable 的安全圓。
   選案理由、檔案對照與重產方式在 `docs/brand/README.md`。
-- **分享圖上的字**在 `scripts/brand/cards.mjs`，替代文字在頁面的 `useSeoHead`（`/scan/`、`/barcode/`、`/batch/`、教學總覽與英文三頁各自寫，
-  類型頁在 `qr-types.ts` 的 `ogAlt`，教學在 `src/content/guide-og.ts`，其他頁用 `site.ts` 的 `ogImage.alt`）。有專屬分享圖的頁 title 改說法時，分享圖跟著改字、
-  重跑 `render.mjs`，替代文字照圖上的字寫（大標、橫幅、每個小標籤、圖角標籤與圖裡的字，英文頁只用 ASCII）。圖上的字不寫數量。
-  教學每篇用自己那張（`og-guide-<slug>.png`），新增教學時一起加卡片與替代文字；
-  批次頁、類型頁與教學總覽的卡片用 `page` 對到那一頁，圖裡的 QR Code 是那一頁自己的網址。只換分享圖不動 `updated`。
-  首頁、關於、隱私權、常見問題用站台預設圖（404 頁不輸出 og 標籤） `og-default-2.png`（`cards.mjs` 的 `fallback`；舊的 `og-default.png` 留在 `public/`，換檔名的原因見品牌文件）。
+- **分享圖上的字**在 `scripts/brand/cards.mjs`，替代文字在頁面的 `useSeoHead`（`/scan/`、`/barcode/`、`/batch/` 各自寫，
+  類型頁在 `qr-types.ts` 的 `ogAlt`，其他頁用 `site.ts` 的 `ogImage.alt`）。有專屬分享圖的頁 title 改說法時，分享圖跟著改字、
+  重跑 `render.mjs`，替代文字照圖上的字寫（大標、橫幅、每個小標籤、圖角標籤與圖裡的字）。圖上的字不寫數量。
+  批次頁與類型頁的卡片用 `page` 對到那一頁，圖裡的 QR Code 是那一頁自己的網址。
+  首頁、關於、隱私權用站台預設圖（404 頁不輸出 og 標籤） `og-default-2.png`（`cards.mjs` 的 `fallback`；舊的 `og-default.png` 留在 `public/`，換檔名的原因見品牌文件）。
   `seo:audit` 拿 `cards.mjs` 對帳，但驗不到 PNG 本身；對帳項目與已分享連結怎麼換圖見 `docs/brand/README.md`。
 - 頁首站徽在模板裡用 `import.meta.env.BASE_URL` 組網址：寫死 `/logo-64.png` 不經 Vite base，在子路徑下會連到 hub 的 404。
   `index.html` 的 `<link>` 由 Vite 自動補前綴；`manifest.webmanifest` 裡的路徑一律寫相對路徑（`./`、`icon-192.png`）。
@@ -79,7 +81,6 @@
 | `scripts/brand/clean-logo.mjs` | 把生成的原圖整理成正本：清掉去背殘留的洋紅雜點與邊緣色偏、裁掉空白、置中縮成 512 |
 | `scripts/brand/render.mjs` | 從兩張正本產生全部圖示與分享圖（見下表） |
 | `scripts/brand/cards.mjs` | 分享圖上的文字與右邊放什麼圖（站名與網址從 `src/config/site.ts` 讀） |
-| `src/content/guide-og.ts` | 教學分享圖的替代文字（類型頁的在 `src/config/qr-types.ts` 的 `ogAlt`，其他頁的寫在頁面的 `useSeoHead` 或 `site.ts`） |
 | `docs/brand/logo-compare.png` | 上面那張三案對照表 |
 | `docs/brand/candidate-b.png` | 未採用的 B 案 |
 
@@ -93,14 +94,11 @@
 | `apple-touch-icon.png` | iOS 加入主畫面，180×180 不透明（紙色底，四周留約 19 px，不自己加圓角） | A |
 | `icon-192.png`、`icon-512.png` | `manifest.webmanifest` 的 any 圖示：站徽本身、透明底（跟頁首一樣），桌面安裝後的視窗與工作列照原樣顯示；量化成 8-bit 調色盤（512 約 60 KB） | A |
 | `icon-maskable-192.png`、`icon-maskable-512.png` | `manifest.webmanifest` 的 maskable 圖示：紙色滿版底，站徽縮到整個落在半徑 40% 的安全圓內，Android 裁成圓形、方圓形或水滴形都切不到 | A |
-| `og-default-2.png`、`og-scan.png`、`og-barcode.png` | 1200×630 分享圖，文字由 HTML 排版（不用生圖模型產字），掃描器與條碼那兩張裡的碼是真的、掃得出來。`og-default-2.png` 是站台預設圖（`cards.mjs` 的 `fallback`），首頁、關於、隱私權、常見問題與 404 用它；1.9.5 拿掉圖上的「7 種類型」時換了新檔名，舊的 `og-default.png` 留在 `public/`，沒有頁面再用（見「已經分享出去的連結」） | A |
-| `og-en.png`、`og-en-batch.png`、`og-en-barcode.png` | 英文版三頁的分享圖（`cards.mjs` 的 `lang: 'en'`）：站名用 `siteNameEn`，字全是英文，只用內嵌的 Fredoka，不必連網載 Noto Sans TC | A |
+| `og-default-2.png`、`og-scan.png`、`og-barcode.png` | 1200×630 分享圖，文字由 HTML 排版（不用生圖模型產字），掃描器與條碼那兩張裡的碼是真的、掃得出來。`og-default-2.png` 是站台預設圖（`cards.mjs` 的 `fallback`），首頁、關於、隱私權與 404 用它；1.9.5 拿掉圖上的「7 種類型」時換了新檔名，舊的 `og-default.png` 留在 `public/`，沒有頁面再用（見「已經分享出去的連結」） | A |
 | `og-batch.png` | 繁中批次頁（`/batch/`）：右邊是一張標籤紙，每格一個 Code 128 加一行字，見「批次頁、類型頁與教學總覽的分享圖」 | A |
 | `og-url.png`、`og-wifi.png`、`og-vcard.png`、`og-text.png`、`og-email.png`、`og-phone.png`、`og-sms.png` | 七個類型頁各一張（檔名是 `qr-types.ts` 的 `type`）：右邊是那一頁網址的 QR Code，中間放那個類型的圖示 | A |
-| `og-guide.png` | 教學總覽（`/guide/`）：右邊是教學總覽網址的 QR Code，中間放書本圖示 | A |
-| `og-guide-<slug>.png` | 教學每篇一張（`cards.mjs` 的 `guide` 對到 slug），見下一節 | A |
 
-### 教學的分享圖
+### 教學的分享圖（2026-12 跟教學一起拿掉）
 
 分享到 LINE 或 Facebook 時要看得出是哪一篇，所以每篇一張，不共用站台預設圖。
 
@@ -122,7 +120,7 @@
 ### 批次頁、類型頁與教學總覽的分享圖
 
 這幾頁原本跟關於、隱私權頁一樣用站台預設圖，分享出去看不出是哪一頁。現在各用自己那張（`cards.mjs` 的 `page` 寫著用在哪一頁，
-`seo:audit` 驗那一頁的 og:image 是它、`twitter:image` 跟它同一張）；關於、隱私權、常見問題與 404 仍用預設圖。
+`seo:audit` 驗那一頁的 og:image 是它、`twitter:image` 跟它同一張）；關於、隱私權與 404 仍用預設圖（教學總覽那張 2026-12 跟教學一起拿掉）。
 
 - **大標**取該頁 title 的一段：類型頁是「網址轉／WiFi／電子名片…」加「QR Code」，批次頁是「批次產生 QR Code 與條碼」，教學總覽是「QR Code 教學總覽」。
   橫幅與小標籤寫這頁的重點，不寫數量。
@@ -137,7 +135,7 @@
 - **純文字那張的小標籤**是「產品序號」「闖關暗號」「文字不上傳」。1.9.4 寫的是「不會開網頁」，講的是產生器做出來的碼，但圖上那個碼是這一頁的網址，
   掃了會打開網頁，放在一起會讓人以為圖上的碼也不會開網頁，所以 1.9.5 換掉。
 
-### 掃描器、條碼、英文三頁與站台預設圖的替代文字
+### 掃描器、條碼與站台預設圖的替代文字（英文三頁 2026-12 拿掉）
 
 1.9.5 起跟上面兩節同一種寫法：以大標開頭（站台預設圖以站名開頭），接著橫幅那句與每個小標籤，最後一句講右邊的圖。
 掃描器與條碼那兩張寫著圖角標籤（「截圖」「EAN-13」，跟其他卡片一樣寫在 `cards.mjs` 的 `tag`，`render.mjs` 不另外藏預設值），條碼兩張再寫出條碼底下的數字。

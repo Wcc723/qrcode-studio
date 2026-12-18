@@ -11,19 +11,20 @@
 - 子路徑相關設定（base、routes、assets 目錄、`_headers`、`404.html`）改動前，先讀本檔的子路徑章節與 workspace 的 `docs/runbooks/subpath-migration.md`
 - `/scan/` 的解碼器 WASM 一律自架，不得改回第三方 CDN；`zxing-wasm` 必須精確鎖版（見「圖片解碼」章節）
 - 新增或移除路由時，要同步更新 `scripts/seo/audit.mjs` 的 `EXPECTED_PATHS`，否則 build 會擋下來
-- 新增或移除中英成對的頁面時，`src/i18n/pairs.ts`、`src/router.ts` 的英文路由與 `scripts/seo/audit.mjs` 的 `EXPECTED_PAIRS` 一起改（見「中英文版」）
+- 2026-12 網址整理拿掉的網址（英文版 `/en/` 三頁、`/faq/`、`/guide/` 與七篇教學）維持回 HTTP 404：不加回路由與預渲染、不轉址、不用 noindex。
+  要加回來之前先讀 `docs/i18n.md`、`docs/guides.md`，並把 `scripts/seo/audit.mjs` 的 `REMOVED_PATHS` 一起改（見「只有繁中」）
 
 **細節在本 repo 的 `docs/`**，這份只留規則與指路：部署沿革、子路徑規則的原因與本機驗證 `deploy.md`、圖片解碼 `scan.md`、
-靜區 `quiet-zone.md`、批次產生與標籤紙 `batch.md`、中英文版 `i18n.md`、工具區、說明與用字 `ui.md`、教學文章與 v-html `guides.md`、
+靜區 `quiet-zone.md`、批次產生與標籤紙 `batch.md`、英文版拿掉之後留下什麼 `i18n.md`、工具區、說明與用字 `ui.md`、v-html 與教學拿掉的紀錄 `guides.md`、
 產品名、站徽與分享圖 `brand/README.md`、SEO 檢核與標題改動紀錄 `seo-checklist.md`。從這份搬過去的規則全文放在各檔的
-「AGENTS.md 的硬規則」（`ui.md`、`guides.md` 整份都是），和這份一樣不可違反，改到相關的東西前先讀。
+「AGENTS.md 的硬規則」（`ui.md` 整份都是），和這份一樣不可違反，改到相關的東西前先讀。
 
 ## 這個 repo 是什麼
 
 **QR Code 製造機**（英文 QR Code Maker，2026-09-26 前叫 QR Code Studio），正式網址 `https://www.pocketool.app/qrcode-studio/`。在瀏覽器內產生
 網址 / WiFi / 電子名片 / Email 等類型的 QR Code，可自訂顏色、漸層、LOGO 與容錯等級，
 下載 PNG / SVG / JPG。Vue 3 + Vite + vite-ssg + UnoCSS（圖示用建置時打包的 Lucide），
-每條路由都預渲染成靜態 HTML。英文版（QR Code Maker）在 `/qrcode-studio/en/`，目前有首頁、批次與條碼三頁（見「中英文版」）。
+每條路由都預渲染成靜態 HTML。網站上只有繁中（2026-12 拿掉英文版、常見問題頁與教學，見「只有繁中」）。
 
 它屬於 `pocketool.app` 站群，hub 是
 `https://www.pocketool.app`（repo `pocket-tool-blog`，workspace 內在 `../pocket-tool-blog`），
@@ -125,41 +126,35 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 編碼器與批次邏輯不進 entry chunk、清單只在記憶體、GA 只送三個字面值、單次上限要先實測；印成標籤紙的毫米數字只在 `paper.ts`、
 `@page` 只在列印區顯示時才加（跟著紙張換 A4 或 Letter）、不產生 PDF：規則、測試與實機驗收清單見 `docs/batch.md`。
 
-## 中英文版（`/en/`）
+## 只有繁中（2026-12 網址整理）
 
-英文版的網址前綴是 `/en/`，2026-10 先做首頁（網址 QR Code）、`/en/batch/`、`/en/barcode/` 三頁，跟繁中的同一頁成對。
-既有的繁中網址、canonical、title、description 一律不動。細節（文案字典、Letter 標籤紙、測試）見 `docs/i18n.md`；
-下面各條的全文（做法、原因、`seo:audit` 驗哪些）在它的「AGENTS.md 的硬規則」。
+英文版（`/en/`、`/en/batch/`、`/en/barcode/`）、常見問題（`/faq/`）與教學（`/guide/` 與七篇文章）在 2026-12 拿掉，
+這些網址由 `dist/404.html` 回 HTTP 404，前端路由也落到 404 頁。做了什麼、留下什麼、要加回來怎麼做見 `docs/i18n.md` 與 `docs/guides.md`。
 
-- **語系只看路由的 `meta.locale`**（英文路由才有 `'en'`）；元件用 `useLocale()`（`src/i18n/locale.ts`）取，不讀網址。
-- **文案是型別化的字典，不放 vue-i18n 的 messages**：英文字串不進 entry chunk。**繁中字串搬進字典時一個字都不改**。
-  英文是給美國使用者寫的，不是逐字翻譯。
-- **hreflang 只放在成對的頁**（`src/i18n/pairs.ts` 的 `PAGE_PAIRS`）：`zh-Hant-TW`、`en`、`x-default` 三條，兩邊互指；
-  其他繁中頁維持只指向自己的一條 `zh-Hant-TW`。**`x-default` 指繁中那一頁**（理由見 `docs/i18n.md`）。
-- **語言跟著頁走**：`<html lang>`、`og:locale`、JSON-LD 的 `inLanguage`、`og:site_name`、商標聲明與回報問題的連結都跟著那一頁的語言。
-- **語言切換在頁首**：成對的頁連到另一個語言的同一頁，沒有對應頁就連到該語言的首頁（`switchTarget`）。頁尾的語系列用同一個 `switchTo`。
-- **GA 不分 property、不加參數**：兩種語言都是 `content_group: 'qrcode-studio'`。批次的 `batch_download` 仍然只有三個字面值。
-- **英文頁沒有的東西連到繁中**（英文頁尾「In Chinese only」）；英文首頁只開網址一種。
+- **每一頁只有指向自己的一條 `zh-Hant-TW` hreflang**，`<html lang>` 是 `zh-Hant-TW`；頁首沒有語言切換，頁尾沒有語系列。
+- **語系的程式骨架照留**：`useLocale()` 一律回繁中（沒有路由帶 `meta.locale`）。條碼與批次元件裡的英文字典、Letter 標籤紙與英寸換算沒有拆，
+  只在動態載入的 chunk 裡、沒有頁面用到；`seo:audit` 驗它們不進 entry chunk。
+- **首頁的常見問題**收了原本 `/faq/` 裡的幾題操作說明；類型頁的通用問題指到首頁，不再另開常見問題頁。
+- `seo:audit` 驗：`REMOVED_PATHS` 每一條都沒有預渲染、sitemap 的網址集合、每一頁的站內連結與圖片在 dist 裡都找得到檔案、沒有連到 `/en/`。
 
 ## 頁尾（站群共用）
 
-- 頁尾是口袋工具站群共用的 `src/shared/pocketool-footer/`（互連列、字標與網站資訊、語系列、版權句、最後一行的經營者署名），
+- 頁尾是口袋工具站群共用的 `src/shared/pocketool-footer/`（互連列、字標與網站資訊、版權句、最後一行的經營者署名；本站不傳 `languages`，沒有語系列），
   從口袋工具的正本同步過來，**不要在這裡改**：檔頭寫著版本，改了會跟其他站對不上。
-- 本站自己的東西（站內連結、In Chinese only、回報問題、隱私那一行、DENSO WAVE 商標聲明）放在它的預設 slot，
-  `DefaultLayout.vue` 依語系傳 `locale`（`FOOTER_LOCALE`）與 `languages`。連回口袋工具、版權句與署名只由共用部分畫，slot 裡不要再放第二份。
+- 本站自己的東西（站內連結、回報問題、隱私那一行、DENSO WAVE 商標聲明）放在它的預設 slot，
+  `DefaultLayout.vue` 依語系傳 `locale`（`FOOTER_LOCALE`）。連回口袋工具、版權句與署名只由共用部分畫，slot 裡不要再放第二份。
 - 顏色與字型在 `src/styles/pocketool-footer.css`（`--ptf-*` 對到本站色票）；頁尾的字一律 16px 以上，任何寬度每個連結都至少 44px 高。
-- 本站專屬區的欄在 768px 以下收合（`FootFold.vue`，標題裡放按鈕，至少 44px 高；英文的 About 不收）：預渲染一律展開，
+- 本站專屬區的欄在 768px 以下收合（`FootFold.vue`，標題裡放按鈕，至少 44px 高）：預渲染一律展開，
   掛載後才依寬度收起；「回報問題」與隱私那一行放在收合區外面，一直看得到（細節見 `docs/ui.md`）。
-- `seo:audit` 對每一個有 `<footer>` 的 HTML 跑同步來的 `pocketoolFooterProblems`（語系列逐筆對）；`src/pocketool-footer.test.ts` 鎖互連列、`aria-current`、語系列與英文頁的字。
+- `seo:audit` 對每一個有 `<footer>` 的 HTML 跑同步來的 `pocketoolFooterProblems`（`languages` 給空陣列：出現語系列就紅）；`src/pocketool-footer.test.ts` 鎖互連列、`aria-current` 與本站專屬區的連結。
 
 ## v-html 的富文字連結要自己補前綴
 
-教學本文（`src/content/guide-bodies.ts`）與 `src/config/qr-types.ts` 的 `body` 用 `v-html` 塞進 DOM，**既不經 Vite base 也不經 vue-router**。
+`src/config/qr-types.ts` 的 `body` 用 `v-html` 塞進 DOM，**既不經 Vite base 也不經 vue-router**。
 這類 sink 都套用 `src/utils/with-base.ts` 的 `withBase()`，新增同型的 `v-html` 出口時記得一起套。
 模板內的站內連結一律用 `RouterLink`，不要用原生 `<a href="/...">`。`seo:audit` 逐頁驗 dist 內所有 `href="/..."` 與 `src="/..."` 都以 `/qrcode-studio/` 開頭。
 
-教學的本文不要搬回 `guides.ts`（中繼資料會進 entry chunk）；`published` 不要改，`updated` 只在實質改寫時更新。
-哪些 sink、示意圖怎麼產生、日期從哪裡來，全文見 `docs/guides.md`。
+全文與教學拿掉的紀錄見 `docs/guides.md`。
 
 ## 工具區與說明文章
 
@@ -190,7 +185,6 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - **不跟著文案改的**：網址、下拉選單與勾選框的 `value`、類型頁、首頁、`/scan/`、`/barcode/` 的 meta description 與 `seo:audit` 對帳的關鍵句。
   title 與 H1 要改時另外處理：改之前把改前的 title 與 28 天基線記進 `docs/seo-checklist.md` 的「標題改動紀錄」。
 - **關於頁的授權段落與隱私權頁準確性優先**：原詞保留，只在前面補白話。
-- 教學只調整用字時 `updated` 不動（sitemap 的 `<lastmod>` 不跟著變），示意圖、圖說與替代文字不重產。
 - `src/plain-words.test.ts` 擋工程師用語，要再擋新的詞，加在那裡。
 
 ## 產品名與站徽
@@ -205,7 +199,7 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - **站徽與分享圖**：正本在 `scripts/brand/`，`node scripts/brand/render.mjs` 產生到 `public/`（產物進版控，不進 build）；
   manifest 圖示的 any 與 maskable 各兩張，不合寫成 `any maskable`。
 - **分享圖上的字**在 `scripts/brand/cards.mjs`：有專屬分享圖的頁 title 改說法時，分享圖跟著改字、重跑 `render.mjs`，
-  替代文字照圖上的字寫。圖上的字不寫數量。新增教學時一起加卡片與替代文字。只換分享圖不動 `updated`。
+  替代文字照圖上的字寫。圖上的字不寫數量。
 - 頁首站徽在模板裡用 `import.meta.env.BASE_URL` 組網址；`manifest.webmanifest` 裡的路徑一律寫相對路徑。
 - **JSON-LD 的 `Organization` 是出品方口袋工具，不是本產品。** 每個 Organization 節點都用站群共用的 `@id`（`site.ts` 的 `publisher.id`），
   `App.vue` 每頁一份完整節點、`publisher` 只放參照，logo 用 hub 的品牌圖網址，不要換成本產品的站徽。

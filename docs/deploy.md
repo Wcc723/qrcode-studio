@@ -21,7 +21,7 @@
   `base: '/qrcode-studio/'` ＋ `build.outDir: 'dist/qrcode-studio'` 一起把
   磁碟路徑與線上網址對齊。
 - **`html_handling` 用 `force-trailing-slash`**。站內 canonical、sitemap `<loc>`、
-  vue-router 內鏈三者都是帶尾斜線的形式（`/wifi/`、`/guide/xxx/`），強制尾斜線
+  vue-router 內鏈三者都是帶尾斜線的形式（`/wifi/`、`/batch/`），強制尾斜線
   讓對外網址與它們一致。
 - **第一條 route 必須是尾萬用 `www.pocketool.app/qrcode-studio*`**。Cloudflare 的
   route pattern 比對整條請求 URL（含 query string），而 pattern 內不能寫 query 參數，

@@ -3,6 +3,27 @@
 本檔記錄使用者感知得到的改版。版本號與 `package.json` 的 `version` 一致，
 tag 在部署成功且線上驗過之後才打。
 
+## [1.15.0] - 未發布
+
+### 變更
+
+- 網址整理：拿掉英文版三頁（`/en/`、`/en/batch/`、`/en/barcode/`）、常見問題頁（`/faq/`）與教學（`/guide/` 與七篇文章）。
+  這些網址改回 HTTP 404（不轉址），sitemap 剩 13 條，也不再寫 `<lastmod>`。
+- 頁首拿掉語言切換，頁尾拿掉語系列與「教學」「常見問題」的連結；首頁拿掉教學卡，類型頁拿掉「延伸閱讀」，掃描器、條碼、批次頁拿掉連到教學的句子。
+- `/faq/` 裡幾題操作說明（動態 QR Code、數量與使用次數、四周空白、掃不到的原因）搬到首頁的常見問題，字句照原本的，只拿掉連到教學的部分。
+  類型頁與關於頁的「通用問題」改指到首頁的常見問題。
+- 「上傳 LOGO」與「耐髒程度（容錯等級）」的「?」說明拿掉連到教學的那一句；掃描器常見問題拿掉「手機怎麼掃的教學請看下方連結」；關於頁的更新紀錄加上這一筆。
+- 繁中各頁的網址、canonical、title、description、H1 與 JSON-LD 的工具資料都沒有變；每頁的 hreflang 只剩指向自己的一條 `zh-Hant-TW`。
+
+### 技術
+
+- 拿掉 `src/pages/en/`、`FaqPage.vue`、`GuideIndexPage.vue`、`GuidePage.vue`、`src/content/`、`src/i18n/pairs.ts`、`src/locales/en.ts`、`ui.en.ts`、
+  `scripts/figures/`、`scripts/seo/footer-languages.mjs` 與對應的分享圖、教學圖片和測試；`site.ts` 拿掉英文站名、英文商標聲明與 hub 英文頁的網址。
+- 條碼與批次元件裡的英文字典、Letter 標籤紙與英寸換算照留（只在動態載入的 chunk，沒有頁面用到），原因見 `docs/i18n.md`。
+- `scripts/seo/audit.mjs`：新增 `REMOVED_PATHS`（拿掉的網址都沒有預渲染）與逐頁的站內連結檢查（`href`、`src`、`srcset` 在 dist 裡都要找得到檔案）；
+  hreflang、語言、頁尾語系列的檢查改成只有繁中；拿掉 Article 與 `<lastmod>` 的檢查，改成驗它們不存在。
+- `src/router.test.ts` 驗拿掉的網址都落到 404 頁；`src/pocketool-footer.test.ts` 改成只有繁中頁尾，驗沒有語系列、頁首沒有語言切換。
+
 ## [1.14.1] - 2026-11-07
 
 ### 變更
