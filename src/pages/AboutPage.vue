@@ -15,6 +15,7 @@ const changelog = [
   { date: '2026 年 10 月 14 日', text: `新增英文版（${site.nameEn}）：先做 QR Code 產生器、批次產生與條碼產生器，英文版的批次可以印在美國 Letter 標籤紙上；頁首多了語言切換。` },
   { date: '2026 年 11 月 5 日', text: '改版成口袋工具家族的樣子：頁首加上「批次」與回口袋工具的連結，標題區與說明文章配上插圖，工具卡改成細框，PNG 下載鈕放大成主按鈕，英文版一起換；各頁的標題與搜尋結果說明也重新整理。' },
   { date: '2026 年 11 月 5 日', text: '手機版下方的說明變短：卡片改成兩、三欄的小卡，首頁教學先列三篇、其他收進「展開」，批次頁的標籤紙型號與對位說明收起來（選了印標籤紙會自動打開），頁尾的連結欄改成點標題展開。' },
+  { date: '2026 年 12 月', text: '網址整理：拿掉英文版、常見問題頁與教學文章，頁首的語言切換一起拿掉；常用的幾題操作說明（動態 QR Code、使用次數、四周留白、掃不到的原因）搬到首頁的常見問題。' },
 ]
 
 useSeoHead({
@@ -49,7 +50,7 @@ useSeoHead({
       <li><RouterLink to="/batch/">批次產生 QR Code 與條碼</RouterLink>：把貼上的清單或連號逐列檢查後，在你的瀏覽器裡一張一張做成圖片，打包成 ZIP 直接下載。QR Code 用公開原始碼的 qrcode-generator 套件（MIT License）編碼，條碼用的是跟條碼產生器同一套自己寫的程式。</li>
     </ul>
     <p>
-      使用上的細節整理在<RouterLink to="/guide/">教學總覽</RouterLink>與<RouterLink to="/faq/">常見問題</RouterLink>，資料怎麼處理寫在<RouterLink to="/privacy/">隱私權政策</RouterLink>。
+      常見問題整理在<RouterLink to="/">免費 QR Code 產生器</RouterLink>頁面下方，資料怎麼處理寫在<RouterLink to="/privacy/">隱私權政策</RouterLink>。
     </p>
 
     <h2>開放原始碼與第三方授權</h2>

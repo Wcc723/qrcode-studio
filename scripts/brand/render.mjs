@@ -44,10 +44,9 @@ const siteField = (key) => {
   return m[1]
 }
 const SITE_NAME = siteField('name')
-// 正式網址（含子路徑、無尾斜線）：教學分享圖裡的 QR Code 內容是它接上 cards.mjs 的 qr
+// 正式網址（含子路徑、無尾斜線）：分享圖裡的 QR Code 內容是它接上 cards.mjs 的 page
 const SITE_URL = siteField('url')
 const SITE_NAME_FULL = siteField('siteName')
-const SITE_NAME_EN_FULL = siteField('siteNameEn')
 
 const LOGO = readFileSync(join(ROOT, 'scripts/brand/logo-source.png'))
 const FAVICON = readFileSync(join(ROOT, 'scripts/brand/favicon-source.png'))
@@ -185,7 +184,7 @@ function tagHtml(card) {
 }
 
 /**
- * 圖裡 QR Code 的內容：教學卡寫在 cards.mjs 的 qr（站內路徑），批次頁、類型頁與教學總覽的卡片沒寫 qr 就用 page（這張卡用在哪一頁），
+ * 圖裡 QR Code 的內容：cards.mjs 有寫 qr（站內路徑）就用它，批次頁與類型頁的卡片沒寫 qr 就用 page（這張卡用在哪一頁），
  * 掃了就打開那一頁；掃描器那張沿用 SCAN_QR_TEXT
  */
 const qrText = (card) => {
@@ -194,20 +193,15 @@ const qrText = (card) => {
 }
 
 /**
- * 產圖後必須讀得出來的碼：碼制（zxing 的格式名）加內容，一個碼一筆。同樣的內容可以出現好幾次（Excel 那張每列的 QR Code
- * 與 Code 128 都是財產編號、容錯等級那張的四個 QR Code 是同一個網址），verifyCodes 要每一筆各對到一個讀出來的碼，
- * 不能讓 QR Code 替條碼過關。教學示意圖（figure、ec）裡的碼由 gen-guide-figures.mjs 編，卡片的 qr 只用來驗它。
+ * 產圖後必須讀得出來的碼：碼制（zxing 的格式名）加內容，一個碼一筆。同樣的內容可以出現好幾次，verifyCodes 要每一筆各對到一個讀出來的碼，
+ * 不能讓 QR Code 替條碼過關。
  */
 function expectedCodes(card) {
   if (card.art === 'barcode') return [{ format: 'EAN13', text: BARCODE_EAN13 }]
-  if (card.art === 'sheet') return card.sheet.rows.flatMap((text) => [{ format: 'QRCode', text }, { format: 'Code128', text }])
   if (card.art === 'labels') return card.labels.map((text) => ({ format: 'Code128', text }))
-  if (card.art === 'ec') return ['L', 'M', 'Q', 'H'].map(() => ({ format: 'QRCode', text: qrText(card) }))
   if (card.art === 'scan' || card.art === 'qr' || card.qr) return [{ format: 'QRCode', text: qrText(card) }]
   return []
 }
-
-const publicSvg = (rel) => dataUri(readFileSync(join(ROOT, 'public', rel)), 'image/svg+xml')
 
 // QR Code 中間的圖示（cards.mjs 的 icon）：跟產生器分頁上同一套 Lucide 圖示（@iconify-json/lucide，devDependency），直接讀圖示集的 SVG 內容
 const LUCIDE = JSON.parse(readFileSync(require.resolve('@iconify-json/lucide/icons.json'), 'utf8'))
@@ -223,7 +217,7 @@ async function artHtml(card) {
     return `<div class="art-logo"><img src="${dataUri(LOGO)}" alt=""></div>`
   }
   if (art === 'scan') {
-    // 橫過中間的掃描線會蓋掉幾列方塊：網址長、方塊多的教學卡用容錯等級 H（cards.mjs 的 ec），首頁網址那張沿用預設
+    // 橫過中間的掃描線會蓋掉幾列方塊：網址長、方塊多的卡片可以用 cards.mjs 的 ec 調高容錯等級，首頁網址那張沿用預設
     const qr = await barcodeSvg(qrText(card), 'QRCode', card.ec ? `ecLevel=${card.ec}` : '')
     return `<div class="art-card">${tagHtml(card)}<div class="dash"><div class="qr">${qr}</div><div class="beam"></div></div></div>`
   }
@@ -232,36 +226,13 @@ async function artHtml(card) {
     return `<div class="art-card">${tagHtml(card)}<div class="ean"><div class="bars">${bars}</div><div class="digits">${BARCODE_EAN13}</div></div></div>`
   }
   if (art === 'qr') {
-    // 加 LOGO 的那張照文章的建議用最高的容錯等級 H，LOGO 蓋住的面積遠小於 H 能還原的範圍；中間放圖示的類型頁與教學總覽也一樣
+    // 中間蓋了圖示（或 LOGO）的卡片用最高的容錯等級 H，蓋住的面積遠小於 H 能還原的範圍
     const covered = card.logo || card.icon
     const qr = await barcodeSvg(qrText(card), 'QRCode', `ecLevel=${card.ec ?? (covered ? 'H' : 'M')}`)
     const logo = card.logo ? `<div class="qr-logo"><img src="${dataUri(await mark(LOGO, 160))}" alt=""></div>` : ''
     // 圖示的底色跟圖角標籤同色（沒有標籤就用薄荷綠）
     const icon = card.icon ? `<div class="qr-icon c-${card.tag?.color ?? 'mint'}">${lucideSvg(card.icon)}</div>` : ''
     return `<div class="art-card">${tagHtml(card)}<div class="qr-big">${qr}${logo}${icon}</div></div>`
-  }
-  if (art === 'figure') {
-    // 文章裡同一張示意圖（public/guides/ 的 SVG，gen-guide-figures.mjs 產生）
-    return `<div class="art-card">${tagHtml(card)}<div class="fig"><img data-code src="${publicSvg(card.figure)}" alt=""></div></div>`
-  }
-  if (art === 'ec') {
-    // 容錯等級那篇的四張對照圖（同一個網址的 L/M/Q/H），跟文章裡的一樣
-    const cells = [['L', 'sun'], ['M', 'mint'], ['Q', 'sky'], ['H', 'pink']]
-      .map(([lv, color]) => `<div class="ec-cell"><img data-code src="${publicSvg(`guides/ec-${lv.toLowerCase()}.svg`)}" alt=""><span class="ec-badge c-${color}">${lv}</span></div>`)
-      .join('')
-    return `<div class="art-card">${tagHtml(card)}<div class="ec-grid">${cells}</div></div>`
-  }
-  if (art === 'sheet') {
-    // 〈Excel 怎麼做 QR Code 與條碼〉那張的試算表，字在 cards.mjs 的 sheet（欄名與財產編號，碼的內容就是財產編號）
-    const { head, rows } = card.sheet
-    const cells = await Promise.all(rows.map(async (id, i) =>
-      `<div class="rn">${i + 2}</div><div class="id">${esc(id)}</div>` +
-      `<div class="qr-s">${await barcodeSvg(id, 'QRCode', 'ecLevel=M')}</div>` +
-      `<div class="bc">${await barcodeSvg(id, 'Code128')}</div>`))
-    return `<div class="art-card">${tagHtml(card)}<div class="sheet">` +
-      '<div class="hd"></div><div class="hd">A</div><div class="hd">B</div><div class="hd">C</div>' +
-      `<div class="rn">1</div>${head.map((h) => `<div class="th">${esc(h)}</div>`).join('')}` +
-      `${cells.join('')}</div></div>`
   }
   if (art === 'labels') {
     // 批次頁那張：一張標籤紙，每格一個 Code 128 加一行字，字就是條碼的內容（cards.mjs 的 labels，跟批次頁的連號一樣依序編）
@@ -273,8 +244,7 @@ async function artHtml(card) {
 }
 
 async function cardHtml(card) {
-  const en = card.lang === 'en'
-  return `<!doctype html><html lang="${en ? 'en' : 'zh-Hant'}"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@700;900&display=block">
 <style>
   @font-face { font-family: Fredoka; src: url(${FREDOKA}) format('woff2'); font-weight: 700; }
@@ -327,32 +297,11 @@ async function cardHtml(card) {
   .qr-logo { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; background: #FFF7EA;
     border: 4px solid #16130f; border-radius: 18px; display: flex; align-items: center; justify-content: center; }
   .qr-logo img { width: 66px; height: 66px; }
-  .fig { width: 330px; height: 330px; }
-  .fig img { width: 100%; height: 100%; display: block; }
-  .ec-grid { display: grid; grid-template-columns: 170px 170px; gap: 18px; }
-  .ec-cell { position: relative; width: 170px; height: 170px; border: 3px solid #16130f; border-radius: 10px; }
-  .ec-cell img { width: 100%; height: 100%; display: block; border-radius: 7px; }
-  /* 等級的字放右下角：QR Code 的三個定位方塊在左上、右上、左下，右下角蓋到一點點只算資料受損，容錯救得回來 */
-  .ec-badge { position: absolute; right: -12px; bottom: -12px; width: 40px; height: 40px; border-radius: 50%; border: 3px solid #16130f;
-    display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 3px 3px 0 #16130f; }
-  /* 條碼欄要寬：A-0001 的 Code 128 有 90 個模組，畫成 174 px 寬是每個模組約 1.9 px，左右各留約 14 px 白（約 7 個模組的靜區）。
-     淺灰的格線離條碼太近，解碼器也會把它當成一條、等於沒有靜區（v1.9.2 畫成 104 px，每個模組約 1.2 px，三條都讀不到；
-     176 px 但兩邊只留 9 px 時也有兩條讀不到）。
-     其他欄縮到剛好放得下字與 QR Code，整張表仍在白底卡片裡 */
-  .sheet { display: grid; grid-template-columns: 24px 84px 76px 202px; grid-template-rows: 34px 46px repeat(3, 92px);
-    border: 2px solid #16130f; background: #fff; }
-  .sheet > div { border-right: 1px solid #C9C4BA; border-bottom: 1px solid #C9C4BA; display: flex; align-items: center;
-    justify-content: center; overflow: hidden; }
-  .sheet .hd, .sheet .rn { background: #EFEBE3; color: #6B655C; font-size: 18px; }
-  .sheet .th { font-size: 17px; }
-  .sheet .id { font-family: ui-monospace, Menlo, monospace; font-size: 18px; font-weight: 700; }
-  .sheet .qr-s svg { width: 64px; height: 64px; display: block; }
-  .sheet .bc svg { width: 174px; height: 58px; display: block; }
   .qr-icon { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px;
     border: 4px solid #16130f; border-radius: 18px; display: flex; align-items: center; justify-content: center; }
   .qr-icon svg { width: 50px; height: 50px; display: block; }
   /* 批次頁的標籤紙：紙色底上兩欄標籤。0001 這種四位數的 Code 128 有 57 個模組，畫成 114 px 寬是每個模組 2 px，
-     標籤框內左右各留約 25 px 白（超過 12 個模組的靜區），淺灰的標籤框才不會被讀成一條線（Excel 那張學到的） */
+     標籤框內左右各留約 25 px 白（超過 12 個模組的靜區），淺灰的標籤框才不會被讀成一條線（淺灰格線離條碼太近，解碼器會把它當成一條） */
   .labels { display: grid; grid-template-columns: 168px 168px; gap: 12px 14px; padding: 16px; background: #FFF7EA;
     border: 2px solid #16130f; border-radius: 8px; }
   .label { height: 98px; background: #fff; border: 2px solid #C9C4BA; border-radius: 12px; display: flex; flex-direction: column;
@@ -366,7 +315,7 @@ async function cardHtml(card) {
   <div class="dot" style="left:602px;top:530px;width:34px;height:34px;background:#38BDF8"></div>
   <div class="spark" style="left:640px;top:452px"></div>
   ${await artHtml(card)}
-  <div class="chip"><img src="${dataUri(await mark(LOGO, 100))}" alt="">${esc(en ? SITE_NAME_EN_FULL : SITE_NAME_FULL)}</div>
+  <div class="chip"><img src="${dataUri(await mark(LOGO, 100))}" alt="">${esc(SITE_NAME_FULL)}</div>
   <div class="title">${card.lines.map((l) => `<span class="${l.color}">${esc(l.text)}</span>`).join('')}</div>
   <div class="banner">${esc(card.banner)}</div>
   <div class="chips">${card.chips.map((c) => `<span>${esc(c)}</span>`).join('')}</div>

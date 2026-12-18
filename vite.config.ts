@@ -18,11 +18,9 @@ export default defineConfig({
     // hydrate 時每一頁都報 text mismatch。不壓縮每頁 gzip 後只多約 140 bytes。src/hydration.test.ts 會擋。
     formatting: 'none',
     dirStyle: 'nested',
-    async includedRoutes(paths) {
-      const { guides } = await import('./src/content/guides')
-      const dynamic = guides.map((g: { slug: string }) => `/guide/${g.slug}`)
+    includedRoutes(paths) {
       // /404 由 catch-all 路由渲染 NotFoundPage，build 後由 gen-sitemap.mjs 提升成 dist/404.html
-      return [...paths.filter((p: string) => !p.includes(':')), ...dynamic, '/404']
+      return [...paths.filter((p: string) => !p.includes(':')), '/404']
     },
   },
 })

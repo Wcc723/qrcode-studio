@@ -9,7 +9,6 @@ import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { CARDS, BARCODE_EAN13 } from '../brand/cards.mjs'
 import { pocketoolFooterProblems } from '../../src/shared/pocketool-footer/pocketool-footer.audit.mjs'
-import { englishFooterChinese, expectedFooterLanguages } from './footer-languages.mjs'
 
 const argv = process.argv.slice(2)
 const distDir = (() => {
@@ -74,13 +73,6 @@ const SITE_NAME = `${PRODUCT_NAME}｜口袋工具`
 const FORMER_NAME = 'QR Code Studio'
 const ALTERNATE_NAMES = ['QR Code Maker', FORMER_NAME]
 const TRADEMARK = 'QR Code 是 DENSO WAVE INCORPORATED 在日本及其他國家的註冊商標。'
-// 英文版（/en/）：產品名、og:site_name、WebSite 的 alternateName 與頁尾的商標聲明換成英文。同樣不從 site.ts 推導。
-const PRODUCT_NAME_EN = 'QR Code Maker'
-const SITE_NAME_EN = `${PRODUCT_NAME_EN} | Pocketool`
-const ALTERNATE_NAMES_EN = [PRODUCT_NAME, FORMER_NAME]
-const TRADEMARK_EN = 'QR Code is a registered trademark of DENSO WAVE INCORPORATED in Japan and other countries.'
-/** 這一頁是哪個語言：en/ 底下是英文，其他都是繁中 */
-const isEnPage = (name) => name.startsWith('en/')
 const metaContent = (html, prop) =>
   pick(html, new RegExp(`<meta[^>]+(?:property|name)=["']${prop.replace(/[:.]/g, '\\$&')}["'][^>]+content=["']([^"']*)["']`, 'i'))
 const ogImages = new Map()
@@ -152,7 +144,7 @@ for (const f of pages) {
     add(`[${name}] canonical 帶正確站台前綴`, !!canonicalHref && canonicalHref.startsWith(`${siteBase}/`), canonicalHref || '')
   }
   if (basePath && basePath !== '/') {
-    // src 也要驗：教學本文的 <img src="/guides/..."> 同樣繞過 Vite base，漏補就是破圖。
+    // src 也要驗：v-html 富文字裡的 <img src="/..."> 同樣繞過 Vite base，漏補就是破圖。
     const badHrefs = [...html.matchAll(/\s(?:href|src)="(\/(?!\/)[^"']*)"/g)]
       .map((m) => m[1])
       .filter((h) => !h.startsWith(basePath))
@@ -168,19 +160,18 @@ for (const f of pages) {
   // 直接套到外層元素（整段本文變底線＋等寬字），畫面壞了但 build 不會報錯。
   const rawGroups = [...html.matchAll(/class="([^"]*)"/g)].map((m) => m[1]).filter((c) => /:\(/.test(c))
   add(`[${name}] class 裡沒有未展開的 variant group`, rawGroups.length === 0, rawGroups.slice(0, 1).join(''))
-  const en = isEnPage(name)
-  add(`[${name}] og:site_name 是「${en ? SITE_NAME_EN : SITE_NAME}」`, metaContent(html, 'og:site_name') === (en ? SITE_NAME_EN : SITE_NAME))
+  add(`[${name}] og:site_name 是「${SITE_NAME}」`, metaContent(html, 'og:site_name') === SITE_NAME)
   // 改名：title、分享卡與畫面上都不再出現舊名。關於頁的更新紀錄刻意寫一次「原名」，其他頁一次都不行；
   // JSON-LD 的 alternateName 在 <script> 裡，不算畫面文字。
   add(`[${name}] title 與 og 標籤沒有舊名 ${FORMER_NAME}`,
     ![title, metaContent(html, 'og:title'), metaContent(html, 'og:image:alt')].some((v) => v?.includes(FORMER_NAME)))
   const formerInText = squashText(pick(html, /<body[^>]*>([\s\S]*)<\/body>/i)).split(FORMER_NAME.replace(/\s+/g, '')).length - 1
   add(`[${name}] 畫面文字的舊名次數（只有關於頁的更新紀錄一次）`, formerInText === (name === 'about/index.html' ? 1 : 0), `${formerInText} 次`)
-  add(`[${name}] 頁尾有 DENSO WAVE 註冊商標聲明（${en ? '英文' : '繁中'}）`, squashText(html).includes((en ? TRADEMARK_EN : TRADEMARK).replace(/\s+/g, '')))
+  add(`[${name}] 頁尾有 DENSO WAVE 註冊商標聲明`, squashText(html).includes(TRADEMARK.replace(/\s+/g, '')))
   const website = jsonLd(html).map((ld) => ld?.isPartOf).find((p) => p?.['@type'] === 'WebSite')
-  add(`[${name}] JSON-LD WebSite 名稱是「${en ? PRODUCT_NAME_EN : PRODUCT_NAME}」、alternateName 有另一個語言的名字與舊名`,
-    website?.name === (en ? PRODUCT_NAME_EN : PRODUCT_NAME)
-      && JSON.stringify(website?.alternateName) === JSON.stringify(en ? ALTERNATE_NAMES_EN : ALTERNATE_NAMES),
+  add(`[${name}] JSON-LD WebSite 名稱是「${PRODUCT_NAME}」、alternateName 有英文名與舊名`,
+    website?.name === PRODUCT_NAME
+      && JSON.stringify(website?.alternateName) === JSON.stringify(ALTERNATE_NAMES),
     JSON.stringify(website ?? null))
   const ogImage = metaContent(html, 'og:image')
   if (siteBase) {
@@ -201,19 +192,9 @@ for (const f of pages) {
   const ogPath = siteBase && ogImage?.startsWith(`${siteBase}/`) ? ogImage.slice(siteBase.length + 1) : null
   const card = ogPath ? CARDS.find((c) => c.out === ogPath) : null
   // 站台根目錄的分享圖都是 render.mjs 照 cards.mjs 產的。對不到卡片的話底下的對帳會安靜跳過，所以這裡先紅；
-  // 換了檔名沒改 cards.mjs 的 out、或在網址後面加 ?v= 都會停在這條。子目錄的圖（教學示意圖）不是卡片，不在此限。
-  if (ogPath && !ogPath.includes('/')) add(`[${name}] og:image 是 cards.mjs 裡的一張分享圖`, !!card, ogPath)
-  // 教學每篇用自己那張（cards.mjs 的 guide 對到網址的 slug），不再共用站台預設圖：分享到 LINE、Facebook 才看得出是哪一篇。
-  // 對到之後，下面「專屬分享圖」那條就會驗替代文字以大標開頭、有橫幅那句、大標在 title 裡。
-  const guideSlug = (name.match(/^guide\/([^/]+)\/index\.html$/) || [])[1]
-  if (guideSlug) {
-    add(`[${name}] og:image 是這篇自己的分享圖（cards.mjs 的 guide 是 ${guideSlug}）`, card?.guide === guideSlug, ogPath ?? '')
-    add(`[${name}] twitter:image 跟 og:image 是同一張`, !!ogImage && metaContent(html, 'twitter:image') === ogImage, metaContent(html, 'twitter:image') ?? '')
-    add(`[${name}] twitter:image:alt 跟 og:image:alt 一樣`, !!metaContent(html, 'og:image:alt') && metaContent(html, 'twitter:image:alt') === metaContent(html, 'og:image:alt'))
-    const article = jsonLd(html).find((ld) => ld?.['@type'] === 'Article')
-    add(`[${name}] Article 的 image 是這篇的分享圖`, !!ogImage && JSON.stringify(article?.image) === JSON.stringify([ogImage]), JSON.stringify(article?.image ?? null))
-  }
-  // 繁中批次頁、七個類型頁與教學總覽（cards.mjs 的 page 對到這一頁的路徑）同樣用自己那張，退回站台預設圖就紅
+  // 換了檔名沒改 cards.mjs 的 out、或在網址後面加 ?v= 都會停在這條。
+  add(`[${name}] og:image 是 cards.mjs 裡的一張分享圖`, !!card, ogPath ?? '')
+  // 批次頁與七個類型頁（cards.mjs 的 page 對到這一頁的路徑）用自己那張，退回站台預設圖就紅
   const pagePath = `/${name.replace(/index\.html$/, '')}`
   const ownCard = CARDS.find((c) => c.page === pagePath)
   if (ownCard) {
@@ -231,15 +212,13 @@ for (const f of pages) {
         alt.startsWith(headline) && alt.includes(squashText(card.banner)) && squashText(title).includes(headline),
         `${card.out}：${card.banner}`)
     }
-    // 每張卡片（含站台預設圖）的替代文字還要寫著每個小標籤、圖角標籤的字（繁中含「」括號，英文只有字）、標籤紙每格的字、
-    // 試算表的欄名與財產編號、條碼底下的數字，跟圖上的字一致。到 1.9.4 為止只驗教學、批次頁、類型頁與教學總覽，
-    // 掃描器、條碼與英文三頁的替代文字只有大標與橫幅，漏了「條碼」「下載 SVG」與圖角的「EAN-13」都沒擋到。
-    // 英文的小標籤是字首大寫的短語，替代文字寫成句子時不必照抄大小寫，所以不分大小寫比對。
+    // 每張卡片（含站台預設圖）的替代文字還要寫著每個小標籤、圖角標籤的字（含「」括號）、標籤紙每格的字、
+    // 條碼底下的數字，跟圖上的字一致。到 1.9.4 為止只驗批次頁與類型頁，掃描器與條碼的替代文字只有大標與橫幅，
+    // 漏了「條碼」「下載 SVG」與圖角的「EAN-13」都沒擋到。英文字母不分大小寫比對。
     const words = [
       ...card.chips,
-      ...(card.tag ? [card.lang === 'en' ? card.tag.text : `「${card.tag.text}」`] : []),
+      ...(card.tag ? [`「${card.tag.text}」`] : []),
       ...(card.labels ?? []),
-      ...(card.sheet ? [...card.sheet.head, ...card.sheet.rows] : []),
       ...(card.art === 'barcode' ? [BARCODE_EAN13] : []),
     ]
     const missing = words.filter((w) => !alt.toLowerCase().includes(squashText(w).toLowerCase()))
@@ -320,8 +299,6 @@ for (const [f, declared] of ogImages) {
 
 // 有品牌後綴的頁面：title 後綴跟著產品名換（首頁與 7 個類型頁本來就沒有後綴，不動）
 for (const [page, expected] of [
-  ['faq/index.html', `QR Code 產生器常見問題：會過期嗎？商用與印刷說明｜${PRODUCT_NAME}`],
-  ['guide/index.html', `QR Code 教學總覽：印刷尺寸、容錯與加 LOGO、電腦掃描｜${PRODUCT_NAME}`],
   ['privacy/index.html', `隱私權政策｜${PRODUCT_NAME}`],
   ['about/index.html', `關於 ${PRODUCT_NAME}｜口袋工具`],
   ['404.html', `找不到頁面｜${PRODUCT_NAME}`],
@@ -462,18 +439,15 @@ for (const f of htmlFiles) {
 }
 
 // 頁面類型：JSON-LD 的主類型要跟頁面性質一致。
-for (const [page, type] of [['about', 'AboutPage'], ['privacy', 'WebPage'], ['faq', 'WebPage']]) {
+for (const [page, type] of [['about', 'AboutPage'], ['privacy', 'WebPage']]) {
   const file = join(distDir, page, 'index.html')
   if (!existsSync(file)) continue
   add(`[${page}] JSON-LD 主類型是 ${type}`, readFileSync(file, 'utf8').includes(`"@type":"${type}"`))
 }
-for (const f of pages.filter((f) => /^guide\/[^/]+\/index\.html$/.test(rel(f)))) {
+// 2026-12 教學拿掉之後沒有文章頁：任何一頁都不該再有 Article、article:* 的 meta
+for (const f of pages) {
   const html = readFileSync(f, 'utf8')
-  const name = rel(f)
-  add(`[${name}] Article 帶 datePublished 與 dateModified`,
-    /"@type":"Article"/.test(html) && /"datePublished":"\d{4}-\d{2}-\d{2}/.test(html) && /"dateModified":"\d{4}-\d{2}-\d{2}/.test(html))
-  add(`[${name}] 有 article:modified_time`, !!metaContent(html, 'article:modified_time'))
-  add(`[${name}] 作者是真人（Person）`, /"author":\{"@type":"Person"/.test(html))
+  add(`[${rel(f)}] 沒有 Article JSON-LD 與 article:* meta（教學已拿掉）`, !/"@type":"Article"/.test(html) && !/property="article:/.test(html))
 }
 
 // 隱私權頁（只有偵測到廣告/分析才要求）
@@ -489,13 +463,24 @@ if (hasAds) {
 // ───────────────────────────────────────────────────────────────────
 const EXPECTED_PATHS = [
   '/',
-  '/about/', '/barcode/', '/batch/', '/email/', '/faq/', '/phone/', '/privacy/', '/scan/',
+  '/about/', '/barcode/', '/batch/', '/email/', '/phone/', '/privacy/', '/scan/',
   '/sms/', '/text/', '/url/', '/vcard/', '/wifi/',
-  '/guide/', '/guide/error-correction/', '/guide/excel-qr-code-barcode/', '/guide/line-qr-code/', '/guide/qr-code-svg/',
-  '/guide/qr-with-logo/', '/guide/scan-qr-code/', '/guide/what-is-qr-code/',
-  // 英文版（2026-10）：先做首頁、批次與條碼三頁，跟繁中的同一頁成對（見下方 EXPECTED_PAIRS）
-  '/en/', '/en/barcode/', '/en/batch/',
 ].sort()
+
+// 2026-12 網址整理拿掉的網址：英文版三頁、常見問題、教學總覽與七篇教學。這些網址要回 HTTP 404（Cloudflare 找不到檔案就回
+// dist/404.html），所以 dist 裡不能有它們的 index.html，也不能有對應的 .html 檔（force-trailing-slash 下 /faq.html 也可能被當成 /faq/ 送出）。
+// 拿掉的頁不用 noindex、不轉址；要加回來時先從這份清單拿掉。
+const REMOVED_PATHS = [
+  '/en/', '/en/batch/', '/en/barcode/',
+  '/faq/',
+  '/guide/', '/guide/what-is-qr-code/', '/guide/error-correction/', '/guide/qr-with-logo/', '/guide/scan-qr-code/',
+  '/guide/line-qr-code/', '/guide/qr-code-svg/', '/guide/excel-qr-code-barcode/',
+]
+for (const p of REMOVED_PATHS) {
+  const dir = p.replace(/^\/|\/$/g, '')
+  const leftovers = [join(distDir, dir, 'index.html'), join(distDir, `${dir}.html`)].filter((f) => existsSync(f))
+  add(`[removed] ${p} 沒有預渲染（線上回 404）`, leftovers.length === 0, leftovers.map(rel).join(' '))
+}
 
 const sitemapPaths = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)]
   .map((m) => new URL(m[1]).pathname.replace(basePath ? basePath.replace(/\/$/, '') : '', '') || '/')
@@ -506,18 +491,29 @@ add('sitemap 的網址集合與預期一致', missing.length === 0 && extra.leng
   [missing.length ? `缺少：${missing.join(' ')}` : '', extra.length ? `多出：${extra.join(' ')}` : ''].filter(Boolean).join('　'))
 add('404 頁沒有被收進 sitemap', !sitemapPaths.some((p) => p.includes('404')))
 
-// <lastmod>：只有教學文章有，而且必須等於頁面上的 article:modified_time（同一個事實來源）。
-for (const m of sitemapXml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<lastmod>([^<]+)<\/lastmod>)?<\/url>/g)) {
-  const [, loc, lastmod] = m
-  const path = new URL(loc).pathname.replace(basePath ? basePath.replace(/\/$/, '') : '', '') || '/'
-  const isGuide = /^\/guide\/[^/]+\/$/.test(path)
-  if (!isGuide) {
-    add(`[sitemap] ${path} 沒有 lastmod（只有教學文章有真實更新日）`, !lastmod, lastmod || '')
-    continue
+// <lastmod>：工具頁沒有可靠的內容更新日，一條都不寫（以前只有教學文章有，2026-12 拿掉了）。
+add('sitemap 沒有 lastmod（沒有可靠的更新日就不寫）', !/<lastmod>/.test(sitemapXml))
+
+// 站內連結都連得到：每一頁（含 404）裡帶本站前綴的 href、src、srcset，以及寫成絕對網址的本站連結，
+// 都要對到 dist 裡存在的檔案（尾斜線的網址對 index.html）。拿掉頁面卻漏改某個連結，線上就是一條 404。
+if (siteBase && basePath) {
+  const targetOf = (url) => {
+    const path = decodeURI(url.split(/[?#]/)[0])
+    if (!path.startsWith(basePath)) return null
+    const inner = path.slice(basePath.length)
+    return inner === '' || inner.endsWith('/') ? join(distDir, inner, 'index.html') : join(distDir, inner)
   }
-  const file = join(distDir, path, 'index.html')
-  const modified = existsSync(file) ? metaContent(readFileSync(file, 'utf8'), 'article:modified_time') : null
-  add(`[sitemap] ${path} 的 lastmod 等於文章的最後更新日`, !!lastmod && lastmod === modified, `${lastmod} / ${modified}`)
+  for (const f of htmlFiles) {
+    const html = readFileSync(f, 'utf8').replace(/<script[\s\S]*?<\/script>/gi, '')
+    const urls = [
+      ...[...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]),
+      ...[...html.matchAll(/\ssrcset="([^"]+)"/g)].flatMap((m) => m[1].split(',').map((c) => c.trim().split(/\s+/)[0])),
+    ].map((u) => u.replace(/&amp;/g, '&'))
+      .map((u) => (u.startsWith(`${siteBase}/`) || u === siteBase ? new URL(u).pathname : u))
+      .filter((u) => u.startsWith(basePath))
+    const broken = [...new Set(urls)].filter((u) => !existsSync(targetOf(u)))
+    add(`[${rel(f)}] 站內連結與圖片都連得到（dist 裡有對應的檔）`, urls.length > 0 && broken.length === 0, broken.slice(0, 5).join(' '))
+  }
 }
 
 // ───────────────────────────────────────────────────────────────────
@@ -534,7 +530,6 @@ if (existsSync(scanHtmlPath)) {
   add('[scan] SSR HTML 已有隱私與限制說明', /不會上傳/.test(html) && /SVG/.test(html) && /12 MB/.test(html))
   add('[scan] 有 WebApplication JSON-LD', /"@type":"WebApplication"/.test(html))
   add('[scan] 有 BreadcrumbList JSON-LD', /"@type":"BreadcrumbList"/.test(html))
-  if (basePath) add('[scan] 互鏈到既有掃描教學', html.includes(`${basePath}guide/scan-qr-code/`))
   add('[scan] 解碼結果不該出現在預渲染 HTML（那是 client-only）',
     !/data-test="scan-result-text"/.test(html))
 }
@@ -566,27 +561,6 @@ if (existsSync(batchHtmlPath) && basePath) {
   add('[batch] 說明文章有標籤紙列印與對位的段落', /印成 A4 標籤紙/.test(html) && /對位測試頁/.test(html) && /從第幾格開始/.test(html))
   for (const [page, file] of [['index.html', join(distDir, 'index.html')], ['barcode/index.html', join(distDir, 'barcode', 'index.html')]]) {
     add(`[${page}] 連到批次產生`, existsSync(file) && readFileSync(file, 'utf8').includes(`href="${basePath}batch/"`))
-  }
-}
-
-const guideScanPath = join(distDir, 'guide', 'scan-qr-code', 'index.html')
-if (existsSync(guideScanPath) && basePath) {
-  const html = readFileSync(guideScanPath, 'utf8')
-  add('[guide/scan-qr-code] 互鏈到 /scan/', html.includes(`${basePath}scan/`))
-  add('[guide/scan-qr-code] 仍然以手機操作為主，沒被改成圖片解碼頁', /iPhone/.test(html) && /Android/.test(html))
-}
-
-// 〈Excel 怎麼做 QR Code 與條碼〉跟批次頁、條碼產生器雙向連結；文章不拿工具頁的主字當 title、H1、description
-// （「批次產生 QR Code」給 /batch/，「條碼產生器」給 /barcode/），只在內文用它們當連到工具的錨文字。
-const guideExcelPath = join(distDir, 'guide', 'excel-qr-code-barcode', 'index.html')
-if (existsSync(guideExcelPath) && basePath) {
-  const html = readFileSync(guideExcelPath, 'utf8')
-  const head = [pick(html, /<title[^>]*>([\s\S]*?)<\/title>/i), metaContent(html, 'description'), squashText(pick(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i))].join(' ')
-  add('[guide/excel-qr-code-barcode] 連到 /batch/ 與 /barcode/', html.includes(`href="${basePath}batch/"`) && html.includes(`href="${basePath}barcode/"`))
-  add('[guide/excel-qr-code-barcode] title、description、H1 不用工具頁的主字', !/批次產生\s*QR\s*Code|條碼產生器/i.test(head), head)
-  for (const page of ['batch', 'barcode']) {
-    const file = join(distDir, page, 'index.html')
-    add(`[${page}/index.html] 連回〈Excel 怎麼做 QR Code 與條碼〉`, existsSync(file) && readFileSync(file, 'utf8').includes(`href="${basePath}guide/excel-qr-code-barcode/"`))
   }
 }
 
@@ -803,145 +777,37 @@ if (wasmFiles.length === 1) {
 }
 
 // ───────────────────────────────────────────────────────────────────
-// 中英文版：hreflang、語言、語言切換、英文頁的標題與內文。
-// 成對的頁面刻意在這裡再寫一次、不從 src/i18n/pairs.ts 推導：兩邊各自獨立，改了一邊另一邊會紅。
-// - 成對的頁：zh-Hant-TW、en、x-default 三條，兩邊互指，x-default 指繁中那一頁
-// - 其他繁中頁：只有指向自己的 zh-Hant-TW 一條（英文版之前就是這樣，沒有英文版的頁不多放）
-// - 英文頁一定成對：沒有對應繁中頁的英文頁不該存在
+// 語言：網站上只有繁中（2026-12 拿掉英文版 /en/ 三頁）。
+// - 每一頁只有指向自己的 zh-Hant-TW 一條 hreflang，<html lang> 是 zh-Hant-TW、og:locale 是 zh_TW、JSON-LD 的 inLanguage 是 zh-Hant-TW
+// - 頁首沒有語言切換（data-test="lang-switch"、"lang-switch-mobile"），任何一頁都不連到 /en/
 // ───────────────────────────────────────────────────────────────────
-const EXPECTED_PAIRS = [
-  { zh: '/', en: '/en/' },
-  { zh: '/batch/', en: '/en/batch/' },
-  { zh: '/barcode/', en: '/en/barcode/' },
-]
-const pathOf = (name) => (name === 'index.html' ? '/' : `/${name.replace(/index\.html$/, '')}`)
-const pairOf = (path) => EXPECTED_PAIRS.find((p) => p.zh === path || p.en === path)
-/** 頁首的語言切換（與頁尾語系列的另一個語言）在這個檔該連到哪裡：另一個語言的同一頁，沒有對應頁（含 404）就是那個語言的首頁 */
-const switchTargetOf = (name) => {
-  const en = isEnPage(name)
-  const pair = name.endsWith('404.html') ? null : pairOf(pathOf(name))
-  return pair ? (en ? pair.zh : pair.en) : (en ? '/' : '/en/')
-}
 if (siteBase) {
   const alternates = (html) => [...html.matchAll(/<link\b[^>]*>/g)].map((m) => m[0])
     .filter((l) => /rel=["']alternate["']/.test(l) && /hreflang=/.test(l))
     .map((l) => `${pick(l, /hreflang=["']([^"']+)["']/)} ${pick(l, /href=["']([^"']+)["']/)}`).sort()
-  const decode = (s) => s?.replace(/&amp;/g, '&')
-  for (const pair of EXPECTED_PAIRS) {
-    for (const side of ['zh', 'en']) {
-      add(`[hreflang] 成對的 ${pair[side]} 已預渲染`, existsSync(join(distDir, pair[side], 'index.html')))
-    }
-  }
   for (const f of pages) {
     const name = rel(f)
     const html = readFileSync(f, 'utf8')
-    const path = pathOf(name)
-    const en = isEnPage(name)
-    const pair = pairOf(path)
     const canonicalHref = pick(html, /<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)
     const got = alternates(html)
-    if (pair) {
-      const want = [`zh-Hant-TW ${siteBase}${pair.zh}`, `en ${siteBase}${pair.en}`, `x-default ${siteBase}${pair.zh}`].sort()
-      add(`[${name}] hreflang 成對：zh-Hant-TW、en、x-default（指繁中）三條，兩邊互指`, JSON.stringify(got) === JSON.stringify(want), got.join(' / '))
-      add(`[${name}] canonical 是自己，不是另一個語言那一頁`, canonicalHref === `${siteBase}${path}`, canonicalHref ?? '')
-    } else {
-      add(`[${name}] 沒有英文版的頁只有指向自己的 zh-Hant-TW 一條 hreflang`,
-        !en && JSON.stringify(got) === JSON.stringify([`zh-Hant-TW ${canonicalHref}`]), en ? '英文頁沒有成對的繁中頁' : got.join(' / '))
-    }
-    const lang = pick(html, /<html\b[^>]*\slang=["']([^"']+)["']/i)
-    add(`[${name}] <html lang> 是 ${en ? 'en' : 'zh-Hant-TW'}，只有一個 lang`, lang === (en ? 'en' : 'zh-Hant-TW')
-      && ((html.match(/<html\b[^>]*>/i)?.[0] ?? '').match(/\slang=/g) ?? []).length === 1, lang ?? '')
-    add(`[${name}] og:locale 是 ${en ? 'en_US' : 'zh_TW'}`, metaContent(html, 'og:locale') === (en ? 'en_US' : 'zh_TW'))
+    add(`[${name}] 只有指向自己的 zh-Hant-TW 一條 hreflang`, JSON.stringify(got) === JSON.stringify([`zh-Hant-TW ${canonicalHref}`]), got.join(' / '))
+    add(`[${name}] og:locale 是 zh_TW`, metaContent(html, 'og:locale') === 'zh_TW')
     const langs = [...new Set(jsonLd(html).map((ld) => ld?.inLanguage).filter(Boolean))]
-    add(`[${name}] JSON-LD 的 inLanguage 跟頁面語言一致`, langs.length === 1 && langs[0] === (en ? 'en' : 'zh-Hant-TW'), langs.join(' / '))
-  }
-  // 語言切換：每一頁（含 404）頁首都有，連到另一個語言的同一頁；沒有對應頁的連到該語言的首頁
-  for (const f of htmlFiles) {
-    const name = rel(f)
-    const html = readFileSync(f, 'utf8')
-    const en = isEnPage(name)
-    const target = switchTargetOf(name)
-    for (const test of ['lang-switch', 'lang-switch-mobile']) {
-      const tag = pick(html, new RegExp(`(<a\\b[^>]*data-test="${test}"[^>]*>)`)) ?? ''
-      add(`[${name}] 頁首的語言切換（${test}）連到 ${target}，標 hreflang`,
-        decode(pick(tag, /\shref="([^"]+)"/)) === `${basePath}${target.slice(1)}` && pick(tag, /\shreflang="([^"]+)"/) === (en ? 'zh-Hant-TW' : 'en'),
-        tag)
-    }
-  }
-
-  // 英文頁：title、H1 與分享圖的標題刻意再寫一次；<main> 裡不該有沒翻到的中文（頁首的語言切換在 <main> 外面）。
-  // 全形標點（U+3000 到 U+303F、U+FF00 到 U+FFEF）也算：模板裡寫死的「：」「，」不是漢字，只比對漢字會漏掉「Code 128：…」
-  const CJK = /[\p{Script=Han}\u3000-\u303F\uFF00-\uFFEF]/u
-  const CJK_WORDS = /[^\s]*[\p{Script=Han}\u3000-\u303F\uFF00-\uFFEF][^\s]*/gu
-  const hasCjk = (text) => CJK.test(text)
-  for (const [page, expectedTitle, expectedH1] of [
-    ['en/index.html', 'Free QR Code Generator with Logo: Download SVG or PNG', 'Free QR Code Generator'],
-    ['en/batch/index.html', 'Bulk QR Code Generator and Barcode Maker from Excel or CSV', 'Bulk QR Code and Barcode Generator'],
-    ['en/barcode/index.html', 'Free Barcode Generator: Code 128, EAN-13, Download SVG or PNG', 'Barcode Generator (Code 128, EAN-13)'],
-  ]) {
-    const file = join(distDir, page)
-    const html = existsSync(file) ? readFileSync(file, 'utf8') : ''
-    const title = pick(html, /<title[^>]*>([\s\S]*?)<\/title>/i)
-    add(`[${page}] title 是「${expectedTitle}」`, title === expectedTitle, title ?? '(沒有這頁)')
-    add(`[${page}] og:title、twitter:title 等於 title`,
-      metaContent(html, 'og:title') === expectedTitle && metaContent(html, 'twitter:title') === expectedTitle)
-    const h1 = squashText(pick(html, /<h1[^>]*>([\s\S]*?)<\/h1>/i))
-    add(`[${page}] H1 是「${expectedH1}」`, h1 === expectedH1.replace(/\s+/g, ''), h1)
-    add(`[${page}] 只有一個 h1`, (html.match(/<h1[\s>]/g) ?? []).length === 1)
-    const desc = metaContent(html, 'description') ?? ''
-    add(`[${page}] description 在 160 字元以內`, desc.length > 0 && desc.length <= 160, `${desc.length} 字元`)
-    // 分享圖的替代文字只用 ASCII 的英文：沒翻到的中文、全形標點或彎引號都會在英文的分享卡上露出來
-    const ogAlt = metaContent(html, 'og:image:alt') ?? ''
-    add(`[${page}] og:image:alt 只用 ASCII`, ogAlt.length > 0 && /^[\x20-\x7E]+$/.test(ogAlt), ogAlt.replace(/[\x20-\x7E]/g, '') || ogAlt)
-    const main = (pick(html, /<main\b[^>]*>([\s\S]*?)<\/main>/i) ?? '').replace(/<script[\s\S]*?<\/script>/gi, '')
-    const mainText = main.replace(/<[^>]+>/g, ' ')
-    const attrText = [...main.matchAll(/\s(?:placeholder|aria-label|title|alt)="([^"]*)"/g)].map((m) => m[1]).join(' ')
-    add(`[${page}] <main> 的文字與 placeholder、aria-label 沒有中文與全形標點（都翻成英文了）`, !hasCjk(mainText) && !hasCjk(attrText),
-      [...`${mainText} ${attrText}`.matchAll(CJK_WORDS)].slice(0, 5).map((m) => m[0]).join(' '))
-    const app = jsonLd(html).find((ld) => ld?.['@type'] === 'SoftwareApplication' || ld?.['@type'] === 'WebApplication')
-    add(`[${page}] 工具的 JSON-LD 價格是 0 美元`, app?.offers?.price === '0' && app?.offers?.priceCurrency === 'USD', JSON.stringify(app?.offers ?? null))
-  }
-  {
-    const squash = (s) => s.replace(/\s+/g, '')
-    const textOf = (html) => squash((html ?? '').replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ''))
-    // 英文頁一樣分工具區與說明文章；說明文章的第一段在文章裡、不在工具區
-    const LEADS = {
-      'en/': 'Make a QR code for your website, menu, form or social profile in seconds',
-      'en/batch/': 'Turn a whole list into QR codes or barcodes in one go.',
-      'en/barcode/': 'Make a barcode for free in Code 128, EAN-13, EAN-8, Code 39 or ITF-14.',
-    }
-    for (const [dir, sentence] of Object.entries(LEADS)) {
-      const html = readFileSync(join(distDir, dir, 'index.html'), 'utf8')
-      const zoneAt = html.indexOf('data-test="tool-zone"')
-      const docAt = html.indexOf('data-test="doc"')
-      add(`[${dir}] 有工具區，說明文章在它後面`, zoneAt !== -1 && docAt > zoneAt)
-      add(`[${dir}] 說明文章的第一段在文章裡、不在工具區`,
-        textOf(html.slice(docAt)).includes(squash(sentence)) && !textOf(html.slice(zoneAt, docAt)).includes(squash(sentence)))
-    }
-  }
-  {
-    // 英文的批次頁：跟繁中頁一樣的結構檢查，加上目標字與標籤紙
-    const html = readFileSync(join(distDir, 'en', 'batch', 'index.html'), 'utf8')
-    const doc = (html.match(/<article\b[^>]*data-test="doc"[^>]*>([\s\S]*?)<\/article>/) || [])[1] || ''
-    const linksTo = (fragment, href, text) => [...fragment.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
-      .some(([, attrs, inner]) => (attrs.match(/\bhref="([^"]*)"/) || [])[1] === href && inner.replace(/<[^>]+>/g, '').trim() === text)
-    add('[en/batch] 有 WebApplication 與 BreadcrumbList JSON-LD，沒有 FAQPage',
-      /"@type":"WebApplication"/.test(html) && /"@type":"BreadcrumbList"/.test(html) && !/"@type":"FAQPage"/.test(html))
-    add('[en/batch] 說明文章用錨文字連回 barcode generator 與 free QR code generator',
-      linksTo(doc, `${basePath}en/barcode/`, 'barcode generator') && linksTo(doc, `${basePath}en/`, 'free QR code generator'))
-    const text = squashText(doc).toLowerCase()
-    for (const word of ['bulk barcode generator', 'barcode labels', 'qr code labels', 'excel', 'csv', 'inventory', 'storage bins', 'asset tags', 'moving boxes']) {
-      add(`[en/batch] 說明文章有「${word}」`, text.includes(word.replace(/\s+/g, '')))
-    }
-    add('[en/batch] 有 Avery 的商標說明（只描述同規格，沒有合作關係）', /Avery is a trademark of Avery Products Corporation/.test(html))
-    add('[en/batch] 預覽格與標籤紙的列印區是 client-only，不在預渲染 HTML', !/data-test="batch-preview"|label-print-area|data-test="label-print"/.test(html))
-    for (const [page, file] of [['en/index.html', join(distDir, 'en', 'index.html')], ['en/barcode/index.html', join(distDir, 'en', 'barcode', 'index.html')]]) {
-      add(`[${page}] 連到英文的批次頁`, readFileSync(file, 'utf8').includes(`href="${basePath}en/batch/"`))
-    }
+    add(`[${name}] JSON-LD 的 inLanguage 是 zh-Hant-TW`, langs.length === 1 && langs[0] === 'zh-Hant-TW', langs.join(' / '))
   }
 }
+for (const f of htmlFiles) {
+  const name = rel(f)
+  const html = readFileSync(f, 'utf8')
+  const lang = pick(html, /<html\b[^>]*\slang=["']([^"']+)["']/i)
+  add(`[${name}] <html lang> 是 zh-Hant-TW，只有一個 lang`, lang === 'zh-Hant-TW'
+    && ((html.match(/<html\b[^>]*>/i)?.[0] ?? '').match(/\slang=/g) ?? []).length === 1, lang ?? '')
+  add(`[${name}] 頁首沒有語言切換`, !/data-test="lang-switch(?:-mobile)?"/.test(html))
+  add(`[${name}] 沒有連到 /en/ 的連結`, !(basePath && html.includes(`href="${basePath}en/`)) && !html.includes(`href="${siteBase}/en/`))
+}
 
-// 英文版的批次文案、Letter 的 @page 與 Avery 同規格的型號資料只在批次頁的 chunk（不進 entry chunk）
+// 批次元件裡的英文字典、Letter 的 @page 與 Avery 同規格的型號資料只在批次頁的 chunk（不進 entry chunk）。
+// 英文版的頁 2026-12 拿掉了，這些是元件裡留下來的（見 src/i18n/locale.ts），沒有頁面用到，更不能讓每一頁都下載。
 {
   const jsFiles = assetFiles.filter((f) => f.endsWith('.js'))
   const homeHtml = readFileSync(join(distDir, 'index.html'), 'utf8')
@@ -959,15 +825,13 @@ if (siteBase) {
 
 // 頁尾：口袋工具站群共用頁尾（src/shared/pocketool-footer/，同步來的拷貝），最後一行是經營者署名。
 // 逐頁驗（含 404.html），再加上資產根的 404.html（scripts/gen-sitemap.mjs 從 404 複製過去，/qrcode-studio-foo 這類網址拿到的是那一份）。
-// - 共用頁尾：每一個有 <footer> 的 HTML 都跑它附的 pocketoolFooterProblems（互連列十站與 aria-current、字標、網站資訊、語系列、
-//   版權句、署名在最後），語系照 <html lang>：zh-Hant-TW 是 zh-Hant、en 是 en，其他的值當成問題報。
-//   語系列逐筆對：中文、English 兩筆（footer-languages.mjs），這一頁的語言是 <span aria-current>，另一個語言連到
-//   switchTargetOf 算的去處（跟頁首語言切換的檢查同一個），所以頁尾與頁首連到同一頁
-// - 英文頁的頁尾除了署名、沒有英文名的站名與語系列的「中文」，沒有中文與全形標點（footer-languages.mjs 的 englishFooterChinese）
-// - 署名：連到口袋工具的關於頁，同分頁開，英文頁也是同一句、不翻譯，在共用頁尾（帶 data-pocketool-footer 的 <footer>）裡。
+// - 共用頁尾：每一個有 <footer> 的 HTML 都跑它附的 pocketoolFooterProblems（互連列十站與 aria-current、字標、網站資訊、
+//   版權句、署名在最後），語系照 <html lang>：zh-Hant-TW 是 zh-Hant，其他的值當成問題報。
+//   本站只有繁中，不該有語系列（languages 給空陣列：有 <nav class="ptf__langs"> 就紅）
+// - 署名：連到口袋工具的關於頁，同分頁開，在共用頁尾（帶 data-pocketool-footer 的 <footer>）裡。
 //   字與網址刻意再寫一次、不從共用頁尾的資料檔推導，跟上面那條各自獨立
 const FOOTER_SITE = 'qrcode-studio'
-const FOOTER_LOCALES = { 'zh-Hant-TW': 'zh-Hant', en: 'en' }
+const FOOTER_LOCALES = { 'zh-Hant-TW': 'zh-Hant' }
 const OWNER = { text: '六角學院 卡斯伯 經營', href: 'https://www.pocketool.app/about', lang: 'zh-Hant' }
 function ownerLineProblems(html) {
   const clean = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[\s\S]*?<\/script>/gi, '')
@@ -1004,14 +868,8 @@ function ownerLineProblems(html) {
     if (!hasFooter) continue
     const lang = pick(html, /<html\b[^>]*\slang=["']([^"']+)["']/i)
     const locale = FOOTER_LOCALES[lang]
-    // 這一頁該有的語系列；拿不到子路徑前綴（sitemap 壞了，上面已經報）時只查格式
-    const languages = basePath ? expectedFooterLanguages(isEnPage(name) ? 'en' : 'zh-Hant-TW', `${basePath}${switchTargetOf(name).slice(1)}`) : undefined
-    const shared = locale ? pocketoolFooterProblems(html, { site: FOOTER_SITE, locale, languages }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頁尾的語系`]
-    add(`[${name}] 共用頁尾照契約（互連列十站、本站 aria-current、網站資訊、語系列${languages ? `連到 ${switchTargetOf(name)}` : '只查格式'}、版權句，語系 ${locale ?? '?'}）`, shared.length === 0, shared.slice(0, 5).join('；'))
-    if (isEnPage(name)) {
-      const chinese = englishFooterChinese(html)
-      add(`[${name}] 英文頁的頁尾除了署名、沒有英文名的站名與語系列的「中文」，沒有中文與全形標點`, chinese.length === 0, chinese.slice(0, 5).join(' '))
-    }
+    const shared = locale ? pocketoolFooterProblems(html, { site: FOOTER_SITE, locale, languages: [] }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頁尾的語系`]
+    add(`[${name}] 共用頁尾照契約（互連列十站、本站 aria-current、網站資訊、沒有語系列、版權句，語系 ${locale ?? '?'}）`, shared.length === 0, shared.slice(0, 5).join('；'))
   }
 }
 

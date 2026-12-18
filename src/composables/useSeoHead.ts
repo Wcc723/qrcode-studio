@@ -1,13 +1,12 @@
 import { useHead } from '@unhead/vue'
 import type { Script } from '@unhead/vue'
-import { site, publisher, author, type OgImage } from '@/config/site'
-import { DEFAULT_LOCALE, LANG_TAG, OG_LOCALE, type Locale } from '@/i18n/locale'
-import { pairOf } from '@/i18n/pairs'
+import { site, publisher, type OgImage } from '@/config/site'
+import { DEFAULT_LOCALE, LANG_TAG, OG_LOCALE } from '@/i18n/locale'
 
 export type AppLdType = 'SoftwareApplication' | 'WebApplication'
 export type PageLdType = 'WebPage' | 'AboutPage' | 'CollectionPage'
-/** 頁面類型：工具頁（app）、教學文章（article）、一般頁面（page：關於、隱私權、FAQ、索引）。 */
-export type SeoKind = 'app' | 'article' | 'page'
+/** 頁面類型：工具頁（app）、一般頁面（page：關於、隱私權）。2026-12 教學文章拿掉了，不再有 article。 */
+export type SeoKind = 'app' | 'page'
 
 export interface Crumb { name: string; url: string }
 
@@ -17,54 +16,31 @@ function publisherLd() {
   return { '@type': 'Organization', '@id': publisher.id, name: publisher.name, url: publisher.url }
 }
 
-// alternateName：另一個語言的名字與舊名（site.ts 的 nameEn、formerNames），讓用英文名、中文名或舊名找的人對得到同一個網站。
-// 中英兩版是同一個網站（網址都是 ${site.url}/），只是名字跟著頁面的語言。
-function websiteRef(locale: Locale = DEFAULT_LOCALE) {
-  return locale === 'en'
-    ? { '@type': 'WebSite', name: site.nameEn, alternateName: [site.name, ...site.formerNames], url: `${site.url}/` }
-    : { '@type': 'WebSite', name: site.name, alternateName: [site.nameEn, ...site.formerNames], url: `${site.url}/` }
+// alternateName：英文名與舊名（site.ts 的 nameEn、formerNames），讓用英文名或舊名找的人對得到同一個網站。
+function websiteRef() {
+  return { '@type': 'WebSite', name: site.name, alternateName: [site.nameEn, ...site.formerNames], url: `${site.url}/` }
 }
 
-export function buildSoftwareAppLd(p: { name: string; url: string; description: string; appType?: AppLdType; locale?: Locale }) {
-  const locale = p.locale ?? DEFAULT_LOCALE
+export function buildSoftwareAppLd(p: { name: string; url: string; description: string; appType?: AppLdType }) {
   return {
     // WebApplication 是 SoftwareApplication 的子類別，同一組屬性完全通用。
     // 預設維持 SoftwareApplication；/scan/ 與 /barcode/ 用 WebApplication。
     '@context': 'https://schema.org', '@type': p.appType ?? 'SoftwareApplication',
     name: p.name, url: p.url, description: p.description,
     applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any',
-    offers: { '@type': 'Offer', price: '0', priceCurrency: locale === 'en' ? 'USD' : 'TWD' },
-    inLanguage: LANG_TAG[locale],
-    isPartOf: websiteRef(locale),
-    publisher: publisherLd(),
-  }
-}
-
-export function buildArticleLd(p: {
-  title: string; url: string; description: string
-  published: string; modified: string; image: string
-}) {
-  return {
-    '@context': 'https://schema.org', '@type': 'Article',
-    headline: p.title, description: p.description,
-    mainEntityOfPage: { '@type': 'WebPage', '@id': p.url },
-    datePublished: p.published,
-    dateModified: p.modified,
-    image: [p.image],
-    author: { '@type': 'Person', name: author.name, url: author.url },
-    publisher: publisherLd(),
-    isPartOf: websiteRef(),
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'TWD' },
     inLanguage: LANG_TAG[DEFAULT_LOCALE],
+    isPartOf: websiteRef(),
+    publisher: publisherLd(),
   }
 }
 
-export function buildWebPageLd(p: { type: PageLdType; name: string; url: string; description: string; locale?: Locale }) {
-  const locale = p.locale ?? DEFAULT_LOCALE
+export function buildWebPageLd(p: { type: PageLdType; name: string; url: string; description: string }) {
   return {
     '@context': 'https://schema.org', '@type': p.type,
     name: p.name, url: p.url, description: p.description,
-    inLanguage: LANG_TAG[locale],
-    isPartOf: websiteRef(locale),
+    inLanguage: LANG_TAG[DEFAULT_LOCALE],
+    isPartOf: websiteRef(),
     publisher: publisherLd(),
   }
 }
@@ -103,12 +79,8 @@ export interface SeoHeadOptions {
   appType?: AppLdType
   /** kind=page：預設 WebPage */
   pageType?: PageLdType
-  /** kind=article：YYYY-MM-DD，來自 src/content/guides.ts 的真實日期 */
-  dates?: { published: string; modified: string }
   /** 覆寫預設分享圖 */
   ogImage?: OgImage
-  /** 這一頁的語言，預設繁中。決定 og:locale、og:site_name、JSON-LD 的 inLanguage 與 WebSite 名稱 */
-  locale?: Locale
 }
 
 /** 把 path 正規化成帶尾斜線的正式網址（首頁是 `${site.url}/`）。 */
@@ -117,35 +89,19 @@ export function canonicalUrl(path: string): string {
   return `${site.url}${normalizedPath}`
 }
 
-export function buildPrimaryLd(opts: SeoHeadOptions, url: string, ogImageUrl: string) {
-  const kind = opts.kind ?? 'app'
-  if (kind === 'article') {
-    if (!opts.dates) throw new Error(`[useSeoHead] 文章頁必須帶 dates：${opts.path}`)
-    return buildArticleLd({
-      title: opts.title, url, description: opts.description,
-      published: opts.dates.published, modified: opts.dates.modified, image: ogImageUrl,
-    })
+export function buildPrimaryLd(opts: SeoHeadOptions, url: string) {
+  if ((opts.kind ?? 'app') === 'page') {
+    return buildWebPageLd({ type: opts.pageType ?? 'WebPage', name: opts.title, url, description: opts.description })
   }
-  const locale = opts.locale ?? DEFAULT_LOCALE
-  if (kind === 'page') {
-    return buildWebPageLd({ type: opts.pageType ?? 'WebPage', name: opts.title, url, description: opts.description, locale })
-  }
-  const appName = opts.appName ?? (locale === 'en' ? site.nameEn : site.name)
-  return buildSoftwareAppLd({ name: appName, url, description: opts.description, appType: opts.appType, locale })
+  return buildSoftwareAppLd({ name: opts.appName ?? site.name, url, description: opts.description, appType: opts.appType })
 }
 
 /**
- * hreflang：中英成對的頁面（src/i18n/pairs.ts）放 zh-Hant-TW、en、x-default 三條，兩邊互指，x-default 指繁中那一頁；
- * 其他頁維持只指向自己的一條（繁中頁一向如此，沒有英文版的頁不多放）。
+ * hreflang：每一頁只有指向自己的一條 zh-Hant-TW。
+ * 2026-12 拿掉英文版（/en/ 三頁）之後，不再有成對的頁，zh-Hant-TW、en、x-default 三條的寫法跟著拿掉。
  */
-export function hreflangLinks(path: string, locale: Locale = DEFAULT_LOCALE): { rel: 'alternate'; hreflang: string; href: string }[] {
-  const pair = pairOf(path)
-  if (!pair) return [{ rel: 'alternate', hreflang: LANG_TAG[locale], href: canonicalUrl(path) }]
-  return [
-    { rel: 'alternate', hreflang: LANG_TAG['zh-TW'], href: canonicalUrl(pair.zh) },
-    { rel: 'alternate', hreflang: LANG_TAG.en, href: canonicalUrl(pair.en) },
-    { rel: 'alternate', hreflang: 'x-default', href: canonicalUrl(pair.zh) },
-  ]
+export function hreflangLinks(path: string): { rel: 'alternate'; hreflang: string; href: string }[] {
+  return [{ rel: 'alternate', hreflang: LANG_TAG[DEFAULT_LOCALE], href: canonicalUrl(path) }]
 }
 
 // 注意：刻意不產 FAQPage。Google 於 2026-05-07 起停止顯示 FAQ rich results，
@@ -154,10 +110,8 @@ export function useSeoHead(opts: SeoHeadOptions) {
   const url = canonicalUrl(opts.path)
   const image = opts.ogImage ?? site.ogImage
   const ogImageUrl = `${site.url}${image.path}`
-  const kind = opts.kind ?? 'app'
-  const locale = opts.locale ?? DEFAULT_LOCALE
   const scripts: Script[] = [
-    { type: 'application/ld+json', innerHTML: JSON.stringify(buildPrimaryLd(opts, url, ogImageUrl)) },
+    { type: 'application/ld+json', innerHTML: JSON.stringify(buildPrimaryLd(opts, url)) },
   ]
   if (opts.breadcrumbs?.length) {
     scripts.push({ type: 'application/ld+json', innerHTML: JSON.stringify(buildBreadcrumbLd(opts.breadcrumbs)) })
@@ -167,9 +121,9 @@ export function useSeoHead(opts: SeoHeadOptions) {
     { property: 'og:title', content: opts.title },
     { property: 'og:description', content: opts.description },
     { property: 'og:url', content: url },
-    { property: 'og:type', content: kind === 'article' ? 'article' : 'website' },
-    { property: 'og:site_name', content: locale === 'en' ? site.siteNameEn : site.siteName },
-    { property: 'og:locale', content: OG_LOCALE[locale] },
+    { property: 'og:type', content: 'website' },
+    { property: 'og:site_name', content: site.siteName },
+    { property: 'og:locale', content: OG_LOCALE[DEFAULT_LOCALE] },
     { property: 'og:image', content: ogImageUrl },
     { property: 'og:image:width', content: String(image.width) },
     { property: 'og:image:height', content: String(image.height) },
@@ -181,16 +135,12 @@ export function useSeoHead(opts: SeoHeadOptions) {
     { name: 'twitter:image', content: ogImageUrl },
     { name: 'twitter:image:alt', content: image.alt },
   ]
-  if (kind === 'article' && opts.dates) {
-    meta.push({ property: 'article:published_time', content: opts.dates.published })
-    meta.push({ property: 'article:modified_time', content: opts.dates.modified })
-  }
   useHead({
     title: opts.title,
     meta,
     link: [
       { rel: 'canonical', href: url },
-      ...hreflangLinks(opts.path, locale),
+      ...hreflangLinks(opts.path),
     ],
     script: scripts,
   })

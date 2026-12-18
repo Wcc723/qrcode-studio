@@ -35,7 +35,6 @@ const production = (f: string) => /\.(ts|vue)$/.test(f) && !f.includes('.test.')
 /** 批次功能的所有 production 檔案（不含測試）；資料夾裡新增的檔案自動納入 */
 const BATCH_SOURCES = [
   'src/pages/BatchPage.vue',
-  'src/pages/en/EnBatchPage.vue',
   ...walk('src/components/batch').filter(production),
   ...walk('src/pure/batch').filter(production),
   'src/composables/useBatch.ts',
@@ -133,7 +132,6 @@ describe('編碼器與批次邏輯不進 entry chunk', () => {
     const outsiders = allSrcFiles.filter(f => !BATCH_SOURCES.includes(f) && batchModule.test(readCode(f)))
     expect(outsiders).toEqual(['src/router.ts'])
     expect(readCode('src/router.ts')).toMatch(/component: \(\) => import\('@\/pages\/BatchPage\.vue'\)/)
-    expect(readCode('src/router.ts')).toMatch(/component: \(\) => import\('@\/pages\/en\/EnBatchPage\.vue'\)/)
     expect(readCode('src/router.ts')).not.toMatch(/^import .*BatchPage/m)
   })
 
@@ -175,7 +173,7 @@ describe('印成 A4 標籤紙', () => {
     const cmText = new RegExp(`(?<![\\d.])${esc(paper.CALIBRATION_MM / 10)}\\s*公分`, 'g')
     const files = [
       ...LABEL_COMPONENTS, 'src/composables/useBatchLabels.ts', 'src/pages/BatchPage.vue',
-      'src/pages/en/EnBatchPage.vue', 'src/pure/batch/copy.ts',
+      'src/pure/batch/copy.ts',
     ]
     for (const file of files) {
       const source = readCode(file)
@@ -232,8 +230,9 @@ describe('印成 A4 標籤紙', () => {
 })
 
 describe('常見問題對得上程式', () => {
-  it('「有數量或使用次數的限制嗎？」先說使用次數沒有限制，再說批次有單次上限，不前後矛盾', () => {
-    const answer = read('src/pages/FaqPage.vue').match(/q: '有數量或使用次數的限制嗎？', a: '([^']*)'/)![1]!
+  it('首頁「有數量或使用次數的限制嗎？」先說使用次數沒有限制，再說批次有單次上限，不前後矛盾', () => {
+    // 2026-12 拿掉 /faq/ 時這一題搬到首頁的常見問題
+    const answer = read('src/pages/HomePage.vue').match(/q: '有數量或使用次數的限制嗎？', a: '([^']*)'/)![1]!
     expect(answer.startsWith('使用次數沒有限制')).toBe(true)
     expect(answer).not.toMatch(/^沒有。/)
     expect(answer).toContain('超過單次上限就分幾批')
@@ -267,23 +266,6 @@ describe('常見問題對得上程式', () => {
       expect(fails('code128', `A${ch}B`), ch).toBe(false)
     }
     for (const sym of ['qr', 'ean13', 'code128'] as const) expect(fails(sym, ''), sym).toBe(true)
-  })
-
-  it('英文批次頁說「不存進瀏覽器的儲存空間」的每一句，都寫出記住位移的例外（位移真的會寫 localStorage）', () => {
-    // 單引號字串，允許 \' 跳脫
-    const strings = (source: string) => [...source.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(m => m[1]!.replace(/\\'/g, '\''))
-    const page = strings(read('src/pages/en/EnBatchPage.vue'))
-    const privacyNote = read('src/locales/ui.en.ts').match(/^ {2}batch: '((?:[^'\\\n]|\\.)*)',$/m)![1]!.replace(/\\'/g, '\'')
-    const claims = [...page, privacyNote].filter(s => /browser storage/i.test(s))
-    expect(claims.length).toBeGreaterThanOrEqual(2)
-    for (const s of claims) {
-      expect(s, s).not.toMatch(/\bnothing is saved\b/i)
-      expect(s, s).toContain('If you tick "Remember this printer\'s offset", only the two offset numbers are saved')
-    }
-    const faq = page.find(s => s.startsWith('No. Your list and the finished images'))!
-    expect(faq).toContain('none of it is saved in the URL, cookies or browser storage')
-    // 例外是真的：位移那個檔案確實寫 localStorage
-    expect(readCode(OFFSET_STORE)).toMatch(/localStorage\?\.setItem\(/)
   })
 
   it('批次頁「為什麼沒有顏色和 LOGO？」連到首頁，錨文字是「免費 QR Code 產生器」', () => {

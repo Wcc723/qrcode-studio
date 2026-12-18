@@ -4,19 +4,19 @@ import { SSG_ROUTE_ATTR, shouldHydrate } from './hydration'
 const BASE = '/qrcode-studio/'
 
 describe('shouldHydrate：網址跟預渲染的是同一頁才 hydrate', () => {
-  it('同一頁：首頁、類型頁、教學、掃描器', () => {
+  it('同一頁：首頁、類型頁、批次、掃描器', () => {
     expect(shouldHydrate('/', '/qrcode-studio/', BASE)).toBe(true)
     expect(shouldHydrate('/wifi', '/qrcode-studio/wifi/', BASE)).toBe(true)
-    expect(shouldHydrate('/guide/qr-with-logo', '/qrcode-studio/guide/qr-with-logo/', BASE)).toBe(true)
+    expect(shouldHydrate('/batch', '/qrcode-studio/batch/', BASE)).toBe(true)
     expect(shouldHydrate('/scan', '/qrcode-studio/scan/', BASE)).toBe(true)
   })
 
   it('尾斜線：routePath 沒有、網址有（線上一律有），或兩邊都沒有，都算同一頁', () => {
-    expect(shouldHydrate('/faq', '/qrcode-studio/faq/', BASE)).toBe(true)
-    expect(shouldHydrate('/faq', '/qrcode-studio/faq', BASE)).toBe(true)
+    expect(shouldHydrate('/privacy', '/qrcode-studio/privacy/', BASE)).toBe(true)
+    expect(shouldHydrate('/privacy', '/qrcode-studio/privacy', BASE)).toBe(true)
     expect(shouldHydrate('/', '/qrcode-studio', BASE)).toBe(true)
     // 以後 routePath 改成帶尾斜線也照樣成立
-    expect(shouldHydrate('/faq/', '/qrcode-studio/faq/', BASE)).toBe(true)
+    expect(shouldHydrate('/privacy/', '/qrcode-studio/privacy/', BASE)).toBe(true)
   })
 
   it('尾斜線只容許一個：/wifi// 在 router 是 404 頁', () => {

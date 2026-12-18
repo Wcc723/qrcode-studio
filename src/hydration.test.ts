@@ -25,8 +25,6 @@ import { flushPromises } from '@vue/test-utils'
 import App from './App.vue'
 import { routes, routerOptions } from './router'
 import zhTW from './locales/zh-TW'
-import en from './locales/en'
-import { guides } from './content/guides'
 import { defaultStyle } from './types'
 
 vi.mock('qr-code-styling', () => ({
@@ -38,7 +36,7 @@ const BASE = '/qrcode-studio/'
 /** 跟 src/main.ts 一樣的 app：vue-i18n、unhead、router（base 由 history 帶）。 */
 async function createTestApp(path: string, server: boolean): Promise<VueApp> {
   const app = createSSRApp(App)
-  app.use(createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'zh-TW', messages: { 'zh-TW': zhTW, en } }))
+  app.use(createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'zh-TW', messages: { 'zh-TW': zhTW } }))
   app.use(server ? createServerHead() : createClientHead())
   const router = createRouter({ ...routerOptions, history: createMemoryHistory(BASE) })
   app.use(router)
@@ -84,10 +82,9 @@ async function hydrate(routePath: string, clientPath = routePath === '/' ? '/' :
   return { container, logs, keptRoot: !!root && container.firstElementChild === root }
 }
 
-// 跟 vite.config.ts 的 includedRoutes 同一套：沒有參數的路由、每篇教學、/404。新增路由會自動進來。
+// 跟 vite.config.ts 的 includedRoutes 同一套：沒有參數的路由與 /404。新增路由會自動進來。
 const pages = [
   ...routes.map(r => r.path).filter(p => !p.includes(':')),
-  ...guides.map(g => `/guide/${g.slug}`),
   '/404',
 ]
 

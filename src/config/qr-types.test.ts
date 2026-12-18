@@ -4,7 +4,6 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 import { qrTypes, qrTypeByPath } from './qr-types'
-import { findGuide } from '@/content/guides'
 
 interface Card {
   out: string; page?: string; icon?: string; art: string
@@ -31,8 +30,8 @@ describe('qrTypeByPath 斜線容錯', () => {
   })
 })
 
-describe('類型頁的 FAQ 與延伸閱讀', () => {
-  it('不再每頁重複「要錢嗎」這類通用問題（放在 /faq/）', () => {
+describe('類型頁的 FAQ', () => {
+  it('不再每頁重複「要錢嗎」這類通用問題（放在首頁的常見問題）', () => {
     for (const t of qrTypes) {
       for (const f of t.faqs) expect(f.q, `${t.type}: ${f.q}`).not.toMatch(/要錢|要付費|免費嗎|付費或註冊/)
     }
@@ -42,11 +41,8 @@ describe('類型頁的 FAQ 與延伸閱讀', () => {
     const dup = qs.filter((q, i) => qs.indexOf(q) !== i)
     expect(dup).toEqual([])
   })
-  it('延伸閱讀的教學都存在', () => {
-    for (const t of qrTypes) {
-      expect(t.guides.length, t.type).toBeGreaterThan(0)
-      for (const slug of t.guides) expect(findGuide(slug), `${t.type} → ${slug}`).toBeDefined()
-    }
+  it('2026-12 拿掉教學之後，類型頁的資料與本文不再指向 /guide/', () => {
+    expect(JSON.stringify(qrTypes)).not.toMatch(/\/guide\b|\/faq\b/)
   })
   it('文案不用破折號「——」', () => {
     expect(JSON.stringify(qrTypes)).not.toContain('——')
@@ -114,11 +110,12 @@ describe('類型頁的分享圖', () => {
     }
   })
 
-  // 類型頁以外，批次頁與教學總覽的卡片也用 page 對到頁面，一起驗（教學每篇的在 guide-og.test.ts）
-  it('有 page 的卡片（類型頁、批次頁與教學總覽）圖檔都已經產生在 public/：1200×630 的 PNG，200 KB 以內', () => {
+  // 類型頁以外，批次頁的卡片也用 page 對到頁面，一起驗（教學總覽那張 2026-12 跟教學一起拿掉了）
+  it('有 page 的卡片（類型頁與批次頁）圖檔都已經產生在 public/：1200×630 的 PNG，200 KB 以內', () => {
     const cards = CARDS.filter((c) => c.page)
     for (const t of qrTypes) expect(cards.map((c) => c.out), t.type).toContain(`og-${t.type}.png`)
-    expect(cards.map((c) => c.page)).toEqual(expect.arrayContaining(['/batch/', '/guide/']))
+    expect(cards.map((c) => c.page)).toEqual(expect.arrayContaining(['/batch/']))
+    expect(cards.map((c) => c.page)).not.toContain('/guide/')
     for (const card of cards) {
       const file = join(root, 'public', card.out)
       expect(existsSync(file), file).toBe(true)

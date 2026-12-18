@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildSoftwareAppLd, buildBreadcrumbLd, buildArticleLd, buildWebPageLd, buildOrganizationLd,
-  buildPrimaryLd, canonicalUrl,
+  buildSoftwareAppLd, buildBreadcrumbLd, buildWebPageLd, buildOrganizationLd,
+  buildPrimaryLd, canonicalUrl, hreflangLinks,
 } from './useSeoHead'
 import { site, publisher } from '@/config/site'
 
@@ -54,20 +54,12 @@ describe('JSON-LD builders', () => {
     expect(ld.itemListElement[1].name).toBe('WiFi QR Code')
     expect(ld.itemListElement[1].item).toBe('https://qrtool.example/wifi/')
   })
-  it('Article 帶日期、圖片、真人作者與營運者', () => {
-    const ld = buildArticleLd({
-      title: '什麼是 QR Code', url: 'https://qrtool.example/guide/what-is-qr-code/', description: 'desc',
-      published: '2026-05-29', modified: '2026-09-21', image: 'https://qrtool.example/og.png',
+  it('繁中工具頁：inLanguage zh-Hant-TW、新台幣，WebSite 名稱是 QR Code 製造機，英文名與舊名放在 alternateName', () => {
+    const ld = buildSoftwareAppLd({ name: '批次產生 QR Code 與條碼', url: `${site.url}/batch/`, description: 'd', appType: 'WebApplication' })
+    expect(ld).toMatchObject({
+      inLanguage: 'zh-Hant-TW', offers: { '@type': 'Offer', price: '0', priceCurrency: 'TWD' },
+      isPartOf: { '@type': 'WebSite', name: 'QR Code 製造機', alternateName: ['QR Code Maker', 'QR Code Studio'], url: `${site.url}/` },
     })
-    expect(ld['@type']).toBe('Article')
-    expect(ld.headline).toBe('什麼是 QR Code')
-    expect(ld.mainEntityOfPage['@id']).toBe('https://qrtool.example/guide/what-is-qr-code/')
-    expect(ld.inLanguage).toBe('zh-Hant-TW')
-    expect(ld.datePublished).toBe('2026-05-29')
-    expect(ld.dateModified).toBe('2026-09-21')
-    expect(ld.image).toEqual(['https://qrtool.example/og.png'])
-    expect(ld.author).toEqual({ '@type': 'Person', name: '卡斯伯', url: 'https://www.pocketool.app/about' })
-    expect(ld.publisher).toEqual(PUBLISHER_REF)
   })
   it('WebPage 系列可指定 AboutPage', () => {
     const ld = buildWebPageLd({ type: 'AboutPage', name: '關於', url: 'https://x.tw/about/', description: 'd' })
@@ -77,8 +69,9 @@ describe('JSON-LD builders', () => {
     })
   })
   it('WebPage 系列的 publisher 也是共用節點的參照', () => {
-    const ld = buildWebPageLd({ type: 'WebPage', name: 'FAQ', url: 'https://x.tw/faq/', description: 'd' })
+    const ld = buildWebPageLd({ type: 'WebPage', name: '隱私權政策', url: 'https://x.tw/privacy/', description: 'd' })
     expect(ld.publisher).toEqual(PUBLISHER_REF)
+    expect(ld.inLanguage).toBe('zh-Hant-TW')
   })
   it('Organization 是口袋工具（hub），用站群共用的 @id，logo 是 hub 的品牌圖', () => {
     const ld = buildOrganizationLd()
@@ -94,22 +87,23 @@ describe('JSON-LD builders', () => {
 
 describe('useSeoHead 的頁面類型', () => {
   const url = 'https://x.tw/p/'
-  const img = 'https://x.tw/og.png'
   it('預設是工具頁，JSON-LD name 用 appName 而不是 <title>', () => {
-    const ld = buildPrimaryLd({ title: '網址轉 QR Code｜長長的 SEO 標題', description: 'd', path: '/url', appName: '網址 QR Code 產生器' }, url, img)
+    const ld = buildPrimaryLd({ title: '網址轉 QR Code｜長長的 SEO 標題', description: 'd', path: '/url', appName: '網址 QR Code 產生器' }, url)
     expect(ld['@type']).toBe('SoftwareApplication')
     expect('name' in ld && ld.name).toBe('網址 QR Code 產生器')
   })
   it('page 預設 WebPage，可改 AboutPage', () => {
-    expect(buildPrimaryLd({ title: 't', description: 'd', path: '/faq', kind: 'page' }, url, img)['@type']).toBe('WebPage')
-    expect(buildPrimaryLd({ title: 't', description: 'd', path: '/about', kind: 'page', pageType: 'AboutPage' }, url, img)['@type']).toBe('AboutPage')
+    expect(buildPrimaryLd({ title: 't', description: 'd', path: '/privacy', kind: 'page' }, url)['@type']).toBe('WebPage')
+    expect(buildPrimaryLd({ title: 't', description: 'd', path: '/about', kind: 'page', pageType: 'AboutPage' }, url)['@type']).toBe('AboutPage')
   })
-  it('article 沒給日期就拋錯，避免輸出沒有日期的文章', () => {
-    expect(() => buildPrimaryLd({ title: 't', description: 'd', path: '/guide/x', kind: 'article' }, url, img)).toThrow()
+  it('hreflang 只有指向自己的 zh-Hant-TW 一條（2026-12 拿掉英文版之後沒有成對的頁）', () => {
+    for (const path of ['/', '/batch', '/barcode/', '/wifi']) {
+      expect(hreflangLinks(path)).toEqual([{ rel: 'alternate', hreflang: 'zh-Hant-TW', href: canonicalUrl(path) }])
+    }
   })
   it('canonical 一律帶尾斜線', () => {
     expect(canonicalUrl('/')).toBe(`${site.url}/`)
     expect(canonicalUrl('/wifi')).toBe(`${site.url}/wifi/`)
-    expect(canonicalUrl('/guide/x/')).toBe(`${site.url}/guide/x/`)
+    expect(canonicalUrl('/batch/')).toBe(`${site.url}/batch/`)
   })
 })

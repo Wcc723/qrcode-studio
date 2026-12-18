@@ -1,11 +1,10 @@
 /**
  * 全站共用元件的文案：「?」、隱私那一行、產生器、外觀設定、預覽與下載、手機預覽列。
  *
- * 這份是繁中（原本寫在元件裡的那一句，一個字都沒改），會進 entry chunk。英文在 ui.en.ts，只有英文頁 import，
- * 由英文頁用 provideUiCopy() 交給底下的元件：繁中頁的訪客不必多下載英文字串。元件一律用 useUiCopy() 取。
+ * 這份是繁中（原本寫在元件裡的那一句，一個字都沒改），會進 entry chunk。元件一律用 useUiCopy() 取。
+ * 英文那份（ui.en.ts）在 2026-12 跟英文版一起拿掉了。
  * 批次頁的字在 src/pure/batch/copy.ts，條碼產生器的在 src/locales/barcode.ts（都在各自的 chunk）。
  */
-import { inject, provide, type InjectionKey } from 'vue'
 import type { ErrorCorrectionLevel } from '@/types'
 import type { Locale } from '@/i18n/locale'
 
@@ -78,13 +77,12 @@ export interface StyleCopy {
   logoName: string
   logo: string
   logoHelp: string
-  /** 第二段：前半、連到教學的文字、後半（英文沒有教學可連，只有一句） */
-  logoHelp2: { before: string; link?: { to: string; text: string }; after: string }
+  /** 第二段 */
+  logoHelp2: string
   removeLogo: string
   ecName: string
   ec: string
   ecHelp: string
-  ecHelp2: { before: string; link?: { to: string; text: string }; after: string }
   ecLabel: Record<ErrorCorrectionLevel, string>
   sizeName: string
   size: (px: number) => { label: string; value: string }
@@ -104,12 +102,11 @@ export const styleCopy: StyleCopy = {
   logoName: '加入 LOGO',
   logo: '加入 LOGO',
   logoHelp: 'LOGO 圖片只在你的瀏覽器裡讀取，不會上傳。加入後會自動調成最耐髒的等級（H），LOGO 放在正中央，蓋掉的方塊最多約 9%，一般都能正常掃描。',
-  logoHelp2: { before: '建議用去背的 PNG、筆畫簡單的圖形，印出來之前先用手機實際掃一次。完整說明見', link: { to: '/guide/qr-with-logo/', text: '加 LOGO 的教學' }, after: '。' },
+  logoHelp2: '建議用去背的 PNG、筆畫簡單的圖形，印出來之前先用手機實際掃一次。',
   removeLogo: '移除 LOGO',
   ecName: '耐髒程度',
   ec: '耐髒程度（容錯等級）',
   ecHelp: '被弄髒、磨損或中間蓋了 LOGO，還掃不掃得出來：L、M、Q、H 被遮住約 7%、15%、25%、30% 還能掃。等級越高，方塊越多越細；一般用途維持 M，戶外、貼紙這類容易磨損的地方選 Q，加入 LOGO 時會自動調成 H。',
-  ecHelp2: { before: '比較與實際圖例見', link: { to: '/guide/error-correction/', text: '容錯等級怎麼選' }, after: '。' },
   ecLabel: { L: '低：圖案最簡單（螢幕上用）', M: '中：一般用途（建議）', Q: '較高：戶外、貼紙', H: '最高：要加 LOGO' },
   sizeName: '圖片大小',
   size: px => ({ label: '圖片大小：', value: `${px} 像素` }),
@@ -156,14 +153,7 @@ export interface UiCopy {
 
 export const uiCopyZh: UiCopy = { privacy: privacyCopy, generator: generatorCopy, style: styleCopy, preview: previewCopy }
 
-const UI_COPY_KEY: InjectionKey<UiCopy> = Symbol('qrcode-studio-ui-copy')
-
-/** 英文頁在 setup 裡呼叫，底下的元件就拿到英文那一份 */
-export function provideUiCopy(copy: UiCopy): void {
-  provide(UI_COPY_KEY, copy)
-}
-
-/** 共用元件取文案；沒有 provide 時（繁中頁、單獨掛元件的測試）是繁中 */
+/** 共用元件取文案 */
 export function useUiCopy(): UiCopy {
-  return inject(UI_COPY_KEY, uiCopyZh)
+  return uiCopyZh
 }

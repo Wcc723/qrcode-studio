@@ -5,7 +5,6 @@ import AdSlot from '@/components/AdSlot.vue'
 import { useSeoHead } from '@/composables/useSeoHead'
 import { site } from '@/config/site'
 import { qrTypes } from '@/config/qr-types'
-import { guides } from '@/content/guides'
 
 const base = import.meta.env.BASE_URL
 const img = (name: string) => `${base}img/${name}`
@@ -15,14 +14,6 @@ const hero = {
   pill: '名片、海報、店家桌卡上的 QR Code，在這裡做',
   trust: ['免費、不用註冊', '沒有浮水印，商用也可以', '靜態 QR Code，永久有效'],
 }
-/*
- * 首頁教學卡（2026-11 站長裁示：說明文章太長）：所有寬度只露前三篇，其他收進「展開其他幾篇教學」；
- * 收著的連結仍在預渲染的 HTML 裡。
- */
-const GUIDES_SHOWN = 3
-const guidesShown = guides.slice(0, GUIDES_SHOWN)
-const guidesMore = guides.slice(GUIDES_SHOWN)
-
 // 三步驟圖（說明文章第一個 h2 下面）
 const steps = [
   { art: 'step-input-160.webp', title: '輸入內容', text: '貼上網址，或填好 WiFi、名片' },
@@ -30,12 +21,20 @@ const steps = [
   { art: 'step-download-160.webp', title: '按下下載', text: 'PNG、SVG 或 JPG' },
 ]
 
+/*
+ * 常見問題：前五題是首頁原本就有的。後四題是 2026-12 拿掉 /faq/ 時從那一頁搬過來的操作說明（字句照原本的，
+ * 只拿掉連結與指向已移除頁面的半句），其他通用問題已經寫在工具裡的「?」或類型頁，不再重複。
+ */
 const faqs = [
   { q: 'QR Code 產生器要錢嗎？需要註冊嗎？', a: '完全免費、免註冊、無浮水印，可直接下載 PNG 與 SVG，商用與印刷皆可。' },
   { q: 'QR Code 會過期嗎？', a: '不會。本工具產生的是靜態 QR Code，內容直接存在圖裡，不經過任何網站轉址，永久有效、不會失效。' },
   { q: '我輸入的內容會被上傳嗎？', a: '你輸入的內容只在你的瀏覽器裡轉成 QR Code 圖片，不會上傳至雲端儲存空間。' },
   { q: '可以加入 LOGO 和自訂顏色嗎？', a: '可以。支援自訂方塊與背景顏色、漸層，以及上傳 LOGO；上傳 LOGO 時會自動調成最耐髒的等級（H），確保掃得出來。' },
   { q: '可以下載 SVG 向量檔印刷用嗎？', a: '可以。免費提供 SVG 向量檔，放多大都不會糊，適合名片、海報與大圖輸出。' },
+  { q: '這是動態 QR Code 嗎？可以事後修改內容嗎？', a: '不是。動態 QR Code 是先連到服務商的網址、再轉到目的地，所以可以事後改；本站做的是靜態 QR Code，產生後就無法修改內容。如果目的地之後可能會變，可以讓 QR Code 指向你自己網站上的一個固定網址，要改時改網站內容就好。' },
+  { q: '有數量或使用次數的限制嗎？', a: '使用次數沒有限制，想做幾張就做幾張，本站也不會記錄你做了哪些 QR Code。要一次做很多張，可以用批次產生 QR Code 與條碼：從 Excel 貼上清單或設定連號，打包成 ZIP 下載。批次產生每次能處理的筆數有上限，超過單次上限就分幾批產生。' },
+  { q: '下載的圖四周為什麼有一圈空白？', a: '那是 QR Code 規格要求的四周留白（靜區），四邊各至少 4 格小方塊寬，讓相機分辨碼從哪裡開始。本站下載的 PNG、SVG、JPG 都已經留好了，整張圖的寬高就是「圖片大小」選的像素數。排版時請整張照原樣放，不要把這圈空白裁掉，也不要讓文字、邊框或圖案壓進來。' },
+  { q: '我做的 QR Code 掃不到，可能是什麼原因？', a: '最常見的是：顏色對比不夠或反白、印得太小、四周沒有留白、內容太長導致圖案太密，或是下載後又自己貼了 LOGO。可以先把圖檔丟進 QR Code 掃描器確認內容正確，再檢查印出來的尺寸與四周留白（靜區）。' },
 ]
 
 useSeoHead({
@@ -71,7 +70,7 @@ useSeoHead({
         </li>
       </ol>
       <p class="doc-p mt-3">這是一款<strong>免費、不傳雲端、無浮水印</strong>的線上 QR Code（QRCode、行動條碼）產生器。輸入內容、自訂外觀、按下下載，整個過程都在你的瀏覽器內完成，你輸入的內容不會上傳至雲端儲存空間。支援<RouterLink to="/url/" class="text-link underline underline-offset-2 font-700">網址</RouterLink>、<RouterLink to="/wifi/" class="text-link underline underline-offset-2 font-700">WiFi</RouterLink>、<RouterLink to="/vcard/" class="text-link underline underline-offset-2 font-700">電子名片</RouterLink>、文字、Email、電話、簡訊等多種類型。</p>
-      <p class="doc-p mt-3">可自訂方塊與背景顏色、漸層、加入品牌 LOGO，並免費下載高解析 PNG 或<RouterLink to="/guide/qr-code-svg/" class="text-link underline underline-offset-2 font-700">SVG 向量檔</RouterLink>（放多大都不會糊，印刷用）。產生的是<strong>靜態 QR Code</strong>（內容直接存在圖裡，不經過任何網站轉址），永久有效、不會過期，可放心印在名片、海報、產品包裝或店家招牌上。</p>
+      <p class="doc-p mt-3">可自訂方塊與背景顏色、漸層、加入品牌 LOGO，並免費下載高解析 PNG 或 SVG 向量檔（放多大都不會糊，印刷用）。產生的是<strong>靜態 QR Code</strong>（內容直接存在圖裡，不經過任何網站轉址），永久有效、不會過期，可放心印在名片、海報、產品包裝或店家招牌上。</p>
       <div class="flex gap-4 items-start max-w-[760px] mt-4">
         <span class="art-bubble w-13 h-13 md:w-16 md:h-16"><img :src="img('tool-scan-160.webp')" alt="" width="160" height="160" loading="lazy" decoding="async" class="w-11 h-11 md:w-14 md:h-14"></span>
         <p class="pt-1">已經有一張 QR Code 的<strong>圖片或截圖</strong>，想知道裡面是什麼？用<RouterLink to="/scan/" class="text-link underline underline-offset-2 font-700">QR Code 掃描器</RouterLink>：拖放或貼上截圖就能在瀏覽器裡讀出內容，圖片不會上傳，結果也會先讓你確認再決定要不要開啟。</p>
@@ -101,37 +100,13 @@ useSeoHead({
         </ul>
       </nav>
 
-      <div class="doc-h2 mt-12"><h2 class="text-2xl md:text-[28px] font-800 text-ink leading-snug">QR Code 教學</h2><img :src="img('deco-books-240.webp')" alt="" width="240" height="238" loading="lazy" decoding="async"></div>
-      <p class="doc-p mt-4">不會用？這些文章帶你快速上手</p>
-      <ul class="list-none m-0 mt-4 p-0 grid gap-2.5 md:grid-cols-2 md:gap-3.5" data-test="guide-links">
-        <li v-for="g in guidesShown" :key="g.slug">
-          <RouterLink :to="`/guide/${g.slug}/`" class="doc-card h-full !items-center !p-3">
-            <span class="art-square w-12 h-12 md:w-21 md:h-21"><img :src="img(`guide-${g.slug}-160.webp`)" alt="" width="160" height="160" loading="lazy" decoding="async" class="w-10 h-10 md:w-18 md:h-18"></span>
-            <span class="min-w-0"><span class="doc-card-title">{{ g.title }}</span><span class="doc-card-sub mt-1">{{ g.description.slice(0, 40) }}…</span></span>
-          </RouterLink>
-        </li>
-      </ul>
-      <details v-if="guidesMore.length" class="more-fold" data-test="guide-more">
-        <summary>展開其他 {{ guidesMore.length }} 篇教學<span class="i-lucide-chevron-down more-fold-chevron" aria-hidden="true" /></summary>
-        <ul class="list-none m-0 mt-2.5 p-0 grid gap-2.5 md:grid-cols-2 md:gap-3.5">
-          <li v-for="g in guidesMore" :key="g.slug">
-            <RouterLink :to="`/guide/${g.slug}/`" class="doc-card h-full !items-center !p-3">
-              <span class="art-square w-12 h-12 md:w-21 md:h-21"><img :src="img(`guide-${g.slug}-160.webp`)" alt="" width="160" height="160" loading="lazy" decoding="async" class="w-10 h-10 md:w-18 md:h-18"></span>
-              <span class="min-w-0"><span class="doc-card-title">{{ g.title }}</span><span class="doc-card-sub mt-1">{{ g.description.slice(0, 40) }}…</span></span>
-            </RouterLink>
-          </li>
-        </ul>
-      </details>
-      <p class="mt-4"><RouterLink to="/guide/" class="inline-flex items-center gap-1 min-h-11 text-link underline underline-offset-3 font-700">看全部 QR Code 教學<span class="i-lucide-arrow-right" aria-hidden="true" /></RouterLink></p>
-
-      <div class="doc-h2 mt-10"><h2 class="text-2xl md:text-[28px] font-800 text-ink leading-snug">常見問題</h2><img :src="img('deco-bulb-240.webp')" alt="" width="240" height="252" loading="lazy" decoding="async"></div>
+      <div class="doc-h2 mt-12"><h2 class="text-2xl md:text-[28px] font-800 text-ink leading-snug">常見問題</h2><img :src="img('deco-bulb-240.webp')" alt="" width="240" height="252" loading="lazy" decoding="async"></div>
       <div class="doc-faq">
         <details v-for="(f, i) in faqs" :key="i">
           <summary>{{ f.q }}<span class="i-lucide-chevron-down faq-chevron text-muted" aria-hidden="true" /></summary>
           <p>{{ f.a }}</p>
         </details>
       </div>
-      <p class="mt-4"><RouterLink to="/faq/" class="inline-flex items-center gap-1 min-h-11 text-link underline underline-offset-3 font-700">更多常見問題<span class="i-lucide-arrow-right" aria-hidden="true" /></RouterLink></p>
     </article>
   </div>
 </template>

@@ -7,22 +7,20 @@ export interface OgImage {
 }
 
 export const site = {
-  // 產品名。頁首、頁尾、FAQ／教學總覽／隱私權／404 的 title 後綴、JSON-LD 的 WebSite 與首頁工具名稱、
+  // 產品名。頁首、頁尾、關於／隱私權／404 的 title 後綴、JSON-LD 的 WebSite 與首頁工具名稱、
   // manifest 都從這裡取，不要在別處寫死。2026-09-26 由 QR Code Studio 改名，網址 /qrcode-studio/ 不變。
   name: 'QR Code 製造機',
-  // 英文名：英文版（/en/）的頁首、頁尾、title 後綴與 JSON-LD WebSite.name 用它，繁中頁放在 WebSite.alternateName。
+  // 英文名：放在 JSON-LD 的 WebSite.alternateName 與關於頁。2026-12 拿掉英文版之後，畫面上只有關於頁用到。
   nameEn: 'QR Code Maker',
   // 舊名只留在這裡（JSON-LD alternateName）與關於頁的更新紀錄，其他地方不再出現。更早的 QRTool 已完全停用。
   formerNames: ['QR Code Studio'],
   // og:site_name：產品名＋站群名，分享卡片上看得出這是口袋工具的一部分。
   siteName: 'QR Code 製造機｜口袋工具',
-  // 英文版的 og:site_name（口袋工具的英文名是 Pocketool，跟 hub 英文版一致）
-  siteNameEn: 'QR Code Maker | Pocketool',
   // 正式網址（含子路徑、無結尾斜線）；用於 canonical / og:url / sitemap / 結構化資料。
   // 舊子網域 qrcode-studio.pocketool.app 由 Cloudflare Bulk Redirect 301 過來。
   url: 'https://www.pocketool.app/qrcode-studio',
   defaultLocale: 'zh-TW',
-  // 預設社群分享圖（1200×630）：首頁、關於、隱私權、常見問題用它（404 頁不輸出 og 標籤），個別頁面可用 useSeoHead 的 ogImage 覆寫。
+  // 預設社群分享圖（1200×630）：首頁、關於、隱私權用它（404 頁不輸出 og 標籤），個別頁面可用 useSeoHead 的 ogImage 覆寫。
   // 圖上的字在 scripts/brand/cards.mjs（fallback 那張）：替代文字寫著大標、每個小標籤，最後一句講右邊的圖。
   // 檔名帶 -2：1.9.5 拿掉圖上的「7 種類型」時換了新檔名，已經分享出去的首頁連結才會抓新圖（舊的 og-default.png 留在 public/）。
   ogImage: {
@@ -34,8 +32,6 @@ export const site = {
   description: '免費線上 QR Code 產生器，在瀏覽器即時製作、不傳雲端。支援網址、WiFi 與電子名片等多種類型，可自訂顏色、加入品牌 LOGO，並免費下載高解析 PNG 與 SVG 向量圖檔，產生的 QR Code 永久有效不過期。',
   // 產品名含「QR Code」，頁尾與關於頁都要附這一句註冊商標聲明（DENSO WAVE 官方要求的寫法）。
   trademark: 'QR Code 是 DENSO WAVE INCORPORATED 在日本及其他國家的註冊商標。',
-  // 英文版頁尾的同一句聲明
-  trademarkEn: 'QR Code is a registered trademark of DENSO WAVE INCORPORATED in Japan and other countries.',
 }
 
 // 頁尾用的口袋工具站群共用頁尾（src/shared/pocketool-footer/）認得的站名代號：互連列靠它標出「目前這站」。
@@ -62,17 +58,9 @@ export const publisher = {
   // 頁尾的「回報問題」：口袋工具的問題回報頁（照口袋工具的頁尾連結契約）。網址只帶 site，
   // 點下去才由頁尾補上目前頁面的路徑（不帶 ? 與 #）。
   reportUrl: 'https://www.pocketool.app/feedback/?site=qrcode-studio',
-  /* ---------- 英文版頁首頁尾連到 hub 的英文頁 ---------- */
-  nameEn: 'Pocketool',
-  urlEn: 'https://www.pocketool.app/en/',
-  privacyUrlEn: 'https://www.pocketool.app/en/privacy',
-  toolsUrlEn: 'https://www.pocketool.app/en/tools/',
-  // hub 的英文介紹頁；英文版頁尾的「About QR Code Maker」連到這裡（本站的關於頁只有繁中）
-  aboutToolUrlEn: 'https://www.pocketool.app/en/tools/qrcode-studio',
-  reportUrlEn: 'https://www.pocketool.app/feedback/en/?site=qrcode-studio',
 }
 
-// 教學文章的作者。
+// 關於頁的作者介紹。
 export const author = {
   name: '卡斯伯',
   url: publisher.aboutUrl,

@@ -19,7 +19,7 @@ const OWNER_HREF = 'https://www.pocketool.app/about'
 
 const RouterLinkStub = { props: ['to'], template: '<a :href="to"><slot /></a>' }
 const wrappers: VueWrapper[] = []
-/** 照 en-pages.test.ts 的 mountEn：外面包一層 provide 語系（App.vue 依路由的 meta.locale 給） */
+/** 外面包一層 provide 語系（App.vue 依路由的 meta.locale 給；2026-12 拿掉英文版之後只有繁中） */
 function mountWith(locale: Locale) {
   const Wrap = defineComponent({
     setup() {
@@ -54,7 +54,6 @@ describe('署名的字與網址', () => {
 
 describe.each([
   ['繁中', 'zh-TW' as const],
-  ['英文', 'en' as const],
 ])('%s頁尾的最後一行是經營者署名', (_label, locale) => {
   it('剛好一個，字、網址、lang 與 hreflang 都對，同分頁開', () => {
     const w = mountWith(locale)

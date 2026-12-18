@@ -10,7 +10,7 @@ describe('withBase', () => {
     expect(wb('<a href="/wifi/">WiFi</a>')).toBe(`<a href="${BASE}wifi/">WiFi</a>`)
   })
   it('站內圖片補前綴', () => {
-    expect(wb('<img src="/guides/ec-l.svg" alt="">')).toBe(`<img src="${BASE}guides/ec-l.svg" alt="">`)
+    expect(wb('<img src="/img/tool-scan-160.webp" alt="">')).toBe(`<img src="${BASE}img/tool-scan-160.webp" alt="">`)
   })
   it('外部網址與協定相對網址不動', () => {
     const html = '<a href="https://www.pocketool.app/">口袋工具</a><img src="//cdn.example/x.png">'

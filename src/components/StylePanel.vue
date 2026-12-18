@@ -73,7 +73,7 @@ const ecLabel = t.ecLabel
       <HelpTip :name="t.logoName" :id="`${uid}-logo-help`">
         <template #head><label :for="`${uid}-logo`" class="text-sm font-700 text-ink">{{ t.logo }}</label></template>
         <p>{{ t.logoHelp }}</p>
-        <p>{{ t.logoHelp2.before }}<RouterLink v-if="t.logoHelp2.link" :to="t.logoHelp2.link.to">{{ t.logoHelp2.link.text }}</RouterLink>{{ t.logoHelp2.after }}</p>
+        <p>{{ t.logoHelp2 }}</p>
       </HelpTip>
       <input :id="`${uid}-logo`" type="file" accept="image/*" :aria-describedby="`${uid}-logo-help`" class="block mt-1.5 text-sm text-muted file:(mr-2 px-4 py-2 min-h-11 rounded-xl border border-dashed border-link bg-white font-700 text-link-700 cursor-pointer)" @change="onLogo" />
       <button v-if="modelValue.logoDataUrl" type="button" class="chip bg-white mt-2 hover:bg-pop-pink transition" @click="patch({ logoDataUrl: null })"><span class="i-lucide-x" aria-hidden="true" />{{ t.removeLogo }}</button>
@@ -83,7 +83,6 @@ const ecLabel = t.ecLabel
       <HelpTip :name="t.ecName" :id="`${uid}-ec-help`">
         <template #head><label :for="`${uid}-ec`" class="text-sm font-700 text-ink">{{ t.ec }}</label></template>
         <p>{{ t.ecHelp }}</p>
-        <p>{{ t.ecHelp2.before }}<RouterLink v-if="t.ecHelp2.link" :to="t.ecHelp2.link.to">{{ t.ecHelp2.link.text }}</RouterLink>{{ t.ecHelp2.after }}</p>
       </HelpTip>
       <select :id="`${uid}-ec`" v-model="ecLevel" data-test="ecLevel" :aria-describedby="`${uid}-ec-help`" class="input-base mt-1.5">
         <option v-for="lv in ecLevels" :key="lv" :value="lv">{{ ecLabel[lv] }}</option>

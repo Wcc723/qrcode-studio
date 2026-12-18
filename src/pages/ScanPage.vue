@@ -2,8 +2,8 @@
 /**
  * /scan/：把已經在這台裝置上的圖片（截圖、附件、相簿照片）解碼成內容。
  *
- * 定位刻意與 /guide/scan-qr-code/ 分開：那一篇教「手機怎麼掃」，這一頁做的是
- * 「電腦裡的圖片怎麼讀」。兩邊互相連結，但不搶同一組字。
+ * 定位是「電腦裡的圖片怎麼讀」，不是「手機怎麼掃」（那一篇教學 2026-12 拿掉了，
+ * 頁面上只留一句提醒手機相機就能掃）。
  *
  * 頁面說明、限制與隱私都寫在 SSR 就會輸出的內容裡（不是等 hydration 才出現的
  * 元件內部），這樣沒有 JavaScript 的爬蟲與讀者也拿得到完整資訊。
@@ -43,7 +43,7 @@ const faqs = [
   },
   {
     q: '可以用相機即時掃描嗎？',
-    a: '這一頁不做相機掃描。手機內建相機本來就掃得又快又好，不需要再多一層網頁；本頁專心處理「圖片已經在裝置裡」的情況，例如別人傳來的截圖、郵件附件或下載的圖檔。手機怎麼掃的教學請看下方連結。',
+    a: '這一頁不做相機掃描。手機內建相機本來就掃得又快又好，不需要再多一層網頁；本頁專心處理「圖片已經在裝置裡」的情況，例如別人傳來的截圖、郵件附件或下載的圖檔。',
   },
 ]
 
@@ -128,8 +128,7 @@ const crumbs = [
 
       <h2 class="text-2xl font-800 text-ink mt-10">想用手機掃眼前的 QR Code？</h2>
       <p class="text-ink/80 font-600 mt-3 leading-relaxed">
-        那種情況不必用這一頁。iPhone 與 Android 的內建相機、LINE 的行動條碼掃描器都能直接掃，
-        步驟與設定位置整理在<RouterLink to="/guide/scan-qr-code/" class="text-link underline font-700">如何掃描 QR Code（手機相機、LINE、電腦）</RouterLink>。
+        那種情況不必用這一頁。iPhone 與 Android 的內建相機、LINE 的行動條碼掃描器都能直接掃。
         本頁處理的是另一半：<strong class="text-ink">條碼已經變成圖片</strong>的時候怎麼讀。
       </p>
       <p class="text-ink/80 font-600 mt-3 leading-relaxed">

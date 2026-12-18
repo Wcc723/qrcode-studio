@@ -1,5 +1,5 @@
 /**
- * 條碼產生器（/barcode/、/en/barcode/）的文案。繁中是原本寫在元件與 symbologies.ts 裡的字串，一個字都沒改。
+ * 條碼產生器（/barcode/）的文案（英文那份是 2026-12 拿掉的英文版留下來的，沒有頁面用到，見 src/i18n/locale.ts）。繁中是原本寫在元件與 symbologies.ts 裡的字串，一個字都沒改。
  * 條碼的檢查與錯誤訊息在 src/pure/validateBarcode.ts（批次也用同一份）。
  */
 import type { Locale } from '@/i18n/locale'

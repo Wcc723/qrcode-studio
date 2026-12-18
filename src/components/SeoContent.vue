@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { qrTypes, type QrTypeMeta } from '@/config/qr-types'
-import { findGuide } from '@/content/guides'
 import { withBase } from '@/utils/with-base'
 const props = defineProps<{ meta: QrTypeMeta }>()
-const readMore = computed(() => props.meta.guides.map(slug => findGuide(slug)!))
 const otherTypes = computed(() => qrTypes.filter(t => t.type !== props.meta.type))
-// 與 GuidePage 同型的 v-html sink：目前 body 內沒有連結，但日後補內鏈時
+// v-html sink：目前 body 內沒有連結，但日後補內鏈時
 // 若少了這層前綴會靜默指到 hub 的 404（build 不報錯、測試也抓不到）。
 const bodyHtml = computed(() => withBase(props.meta.body ?? ''))
 const base = import.meta.env.BASE_URL
@@ -46,17 +44,7 @@ const keepLead = computed(() => props.meta.type === 'url')
         <p>{{ f.a }}</p>
       </details>
     </div>
-    <p class="mt-4 text-base text-muted">費用、隱私、下載格式等通用問題，整理在<RouterLink to="/faq/" class="text-link underline underline-offset-2 font-700">常見問題</RouterLink>。</p>
-
-    <h3 class="text-[21px] font-800 text-ink mt-10">延伸閱讀</h3>
-    <ul class="list-none m-0 mt-3 p-0 grid gap-2.5 max-w-[760px]" data-test="read-more">
-      <li v-for="g in readMore" :key="g.slug">
-        <RouterLink :to="`/guide/${g.slug}/`" class="doc-card !py-2 !px-2.5 sm:!py-2.5 sm:!px-3">
-          <span class="art-square w-11 h-11 sm:w-15 sm:h-15"><img :src="img(`guide-${g.slug}-160.webp`)" alt="" width="160" height="160" loading="lazy" decoding="async" class="w-9 h-9 sm:w-12.5 sm:h-12.5"></span>
-          <span class="min-w-0"><span class="doc-card-title">{{ g.shortTitle }}</span><span class="doc-card-sub">{{ g.title }}</span></span>
-        </RouterLink>
-      </li>
-    </ul>
+    <p class="mt-4 text-base text-muted">費用、隱私、下載格式等通用問題，整理在<RouterLink to="/" class="text-link underline underline-offset-2 font-700">免費 QR Code 產生器</RouterLink>頁面下方的常見問題。</p>
 
     <h3 class="text-[21px] font-800 text-ink mt-10">其他類型與工具</h3>
     <nav aria-label="其他 QR Code 類型">

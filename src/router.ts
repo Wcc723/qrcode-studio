@@ -1,23 +1,8 @@
-import type { RouteRecordRaw, RouteLocationNormalized, RouterOptions } from 'vue-router'
+import type { RouteRecordRaw, RouterOptions } from 'vue-router'
 import HomePage from '@/pages/HomePage.vue'
 import TypeLandingPage from '@/pages/TypeLandingPage.vue'
 import NotFoundPage from '@/pages/NotFoundPage.vue'
 import { qrTypes } from '@/config/qr-types'
-import { findGuide } from '@/content/guides'
-
-/**
- * 不存在的教學 slug 交給 404 頁，網址維持原樣（不轉址）。
- * 沒有這層的話 GuidePage 會拿到 undefined，整頁在 client 端崩掉、console 報錯。
- */
-export function guideGuard(to: Pick<RouteLocationNormalized, 'params' | 'path' | 'query' | 'hash'>) {
-  if (findGuide(String(to.params.slug))) return true
-  return {
-    name: 'notfound',
-    params: { pathMatch: to.path.substring(1).split('/') },
-    query: to.query,
-    hash: to.hash,
-  }
-}
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: HomePage },
@@ -29,18 +14,10 @@ export const routes: RouteRecordRaw[] = [
   { path: '/scan', name: 'scan', component: () => import('@/pages/ScanPage.vue') },
   // 同上：批次的 QR 編碼器（qrcode-generator）、條碼編碼器、ZIP 與清單處理都不能進 entry chunk。
   { path: '/batch', name: 'batch', component: () => import('@/pages/BatchPage.vue') },
-  // 教學總覽必須排在 /guide/:slug 前面。
-  { path: '/guide', name: 'guide-index', component: () => import('@/pages/GuideIndexPage.vue') },
-  { path: '/guide/:slug', name: 'guide', component: () => import('@/pages/GuidePage.vue'), beforeEnter: guideGuard },
   { path: '/about', name: 'about', component: () => import('@/pages/AboutPage.vue') },
   { path: '/privacy', name: 'privacy', component: () => import('@/pages/PrivacyPage.vue') },
-  { path: '/faq', name: 'faq', component: () => import('@/pages/FaqPage.vue') },
-  // 英文版（/en/ 前綴）：先做首頁、批次與條碼三頁，跟繁中的同一頁成對（src/i18n/pairs.ts）。
-  // meta.locale 是語系的唯一來源（App.vue 依它 provide 給整棵元件樹）。英文的說明文章不進 entry chunk，一律動態 import；
-  // 批次頁同上，編碼器與批次邏輯只在那個 chunk。
-  { path: '/en', name: 'en-home', component: () => import('@/pages/en/EnHomePage.vue'), meta: { locale: 'en' } },
-  { path: '/en/barcode', name: 'en-barcode', component: () => import('@/pages/en/EnBarcodePage.vue'), meta: { locale: 'en' } },
-  { path: '/en/batch', name: 'en-batch', component: () => import('@/pages/en/EnBatchPage.vue'), meta: { locale: 'en' } },
+  // 2026-12 網址整理：英文版（/en/、/en/batch/、/en/barcode/）、常見問題（/faq/）與教學（/guide/、/guide/<slug>/）拿掉了，
+  // 這些網址一律落到下面的 404（伺服器回 HTTP 404，client 也畫 404 頁），不轉址。要加回來之前先看 docs/i18n.md、docs/guides.md。
   { path: '/:pathMatch(.*)*', name: 'notfound', component: NotFoundPage },
 ]
 

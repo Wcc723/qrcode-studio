@@ -17,7 +17,7 @@
  * 要看是哪個節點，暫時在 vite.config.ts 加 `define: { __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'true' }` 再 build。
  */
 
-/** SSR 時寫在 `<html>` 上的屬性，值是 vite-ssg 的 routePath（不含 base、沒有尾斜線，例如 `/wifi`、`/guide/qr-with-logo`）。 */
+/** SSR 時寫在 `<html>` 上的屬性，值是 vite-ssg 的 routePath（不含 base、沒有尾斜線，例如 `/wifi`、`/batch`）。 */
 export const SSG_ROUTE_ATTR = 'data-ssg-route'
 
 /** 拿掉一個尾斜線。只拿一個：vue-router 預設只容許一個可有可無的尾斜線，`/wifi//` 會落到 404 路由。 */

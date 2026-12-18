@@ -5,12 +5,9 @@
  * 說明內容要跟隱私權政策一致：只描述程式真的做到的事。
  */
 import HelpTip from './HelpTip.vue'
-import { publisher } from '@/config/site'
-import { useLocale } from '@/i18n/locale'
 import { useUiCopy } from '@/locales/ui'
 
 defineProps<{ mode: 'generate' | 'barcode' | 'scan' | 'batch' }>()
-const locale = useLocale().value
 const t = useUiCopy().privacy
 </script>
 
@@ -27,9 +24,7 @@ const t = useUiCopy().privacy
       <p v-else-if="mode === 'barcode'">{{ t.barcode }}</p>
       <p v-else-if="mode === 'batch'">{{ t.batch }}</p>
       <p v-else>{{ t.scan }}</p>
-      <!-- 英文版連到 hub 的英文隱私權政策（本站的隱私權頁只有繁中） -->
-      <p v-if="locale === 'en'">{{ t.stats.before }}<a :href="publisher.privacyUrlEn">{{ t.stats.link }}</a>{{ t.stats.after }}</p>
-      <p v-else>{{ t.stats.before }}<RouterLink to="/privacy/">{{ t.stats.link }}</RouterLink>{{ t.stats.after }}</p>
+      <p>{{ t.stats.before }}<RouterLink to="/privacy/">{{ t.stats.link }}</RouterLink>{{ t.stats.after }}</p>
     </HelpTip>
   </div>
 </template>

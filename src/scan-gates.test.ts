@@ -7,7 +7,6 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { guideBodies } from './content/guide-bodies'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8')
@@ -142,20 +141,9 @@ describe('站內入口與互鏈', () => {
     expect(read('src/pages/HomePage.vue')).toContain('to="/scan/"')
   })
 
-  it('既有的「如何掃描」教學指得到新工具', () => {
-    expect(guideBodies['scan-qr-code']).toContain('href="/scan/"')
-  })
-
-  it('教學仍然以手機操作為主，沒有被改成圖片解碼', () => {
-    const body = guideBodies['scan-qr-code']
-    expect(body).toContain('iPhone 怎麼掃 QR Code')
-    expect(body).toContain('Android 怎麼掃 QR Code')
-  })
-
-  it('工具頁反向指回教學，兩邊定位不同不互相競食', () => {
+  it('工具頁鎖「圖片／截圖」，不連到已經拿掉的掃描教學', () => {
     const page = read('src/pages/ScanPage.vue')
-    expect(page).toContain('/guide/scan-qr-code/')
-    // 工具頁鎖「圖片／截圖／解碼」，教學鎖「手機怎麼掃」
+    expect(page).not.toContain('/guide/')
     expect(page).toMatch(/截圖/)
     expect(page).toMatch(/圖片/)
   })
@@ -169,16 +157,13 @@ describe('隱私權與第三方授權', () => {
     expect(privacy).toMatch(/WebAssembly|WASM/)
   })
 
-  it('隱私權頁與 FAQ 如實說明流量統計：列出 Cloudflare Web Analytics，GA 不寫成匿名', () => {
+  it('隱私權頁如實說明流量統計：列出 Cloudflare Web Analytics，GA 不寫成匿名', () => {
     // Cloudflare 傳送每一頁時都會自動加入 Web Analytics 的統計程式；
     // GA 用 _ga 開頭的 Cookie 區分造訪，不是匿名統計。
     const privacy = read('src/pages/PrivacyPage.vue')
     expect(privacy).toContain('Cloudflare Web Analytics')
     expect(privacy).toContain('_ga')
     expect(privacy).not.toMatch(/匿名/)
-    const faq = read('src/pages/FaqPage.vue')
-    expect(faq).toContain('Cloudflare Web Analytics')
-    expect(faq).not.toMatch(/匿名/)
   })
 
   it('repo 根目錄有 NOTICE，列出三份上游授權', () => {

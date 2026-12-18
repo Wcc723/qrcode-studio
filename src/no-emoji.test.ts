@@ -39,7 +39,7 @@ describe('畫面上不用 emoji', () => {
   it('有掃到東西（清單不能是空的）', () => {
     expect(SOURCES.length).toBeGreaterThan(40)
     expect(SOURCES).toContain('src/layouts/DefaultLayout.vue')
-    expect(SOURCES).toContain('src/content/guide-bodies.ts')
+    expect(SOURCES).toContain('src/config/qr-types.ts')
   })
 
   it.each(SOURCES)('%s 沒有 emoji', (file) => {
