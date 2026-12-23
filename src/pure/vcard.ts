@@ -6,7 +6,7 @@
  * - 解碼只收「本站表單放得進去、再做一次不會少東西」的卡片，其餘回 null：原文仍會完整顯示，只是不交棒。
  */
 import { isEmailAddress } from './mailto'
-import { toHalfWidth } from './phoneNumber'
+import { plainPhoneText } from './phoneNumber'
 import { checkWebUrl } from './webUrl'
 
 export interface VCardInputData {
@@ -38,7 +38,7 @@ function fold(line: string): string {
 /** 填了卻存進通訊錄也不能用的欄位；沒填的不算。電話在名片裡可以帶分機，所以只要求從號碼開始寫 */
 export function vcardIssues(d: VCardInputData): { phone: boolean; email: boolean; website: boolean } {
   return {
-    phone: !!d.phone.trim() && !/^[+(\s]*\d/.test(toHalfWidth(d.phone)),
+    phone: !!d.phone.trim() && !/^[+(\s]*\d/.test(plainPhoneText(d.phone)),
     email: !!d.email.trim() && !isEmailAddress(d.email.trim()),
     website: !['ok', 'empty'].includes(checkWebUrl(d.website).status),
   }
@@ -54,7 +54,7 @@ export function encodeVCard(d: VCardInputData): string | null {
   ]
   if (d.org.trim()) lines.push(`ORG:${escapeText(d.org)}`)
   if (d.title.trim()) lines.push(`TITLE:${escapeText(d.title)}`)
-  if (d.phone.trim()) lines.push(`TEL:${escapeText(toHalfWidth(d.phone))}`)
+  if (d.phone.trim()) lines.push(`TEL:${escapeText(plainPhoneText(d.phone))}`)
   if (d.email.trim()) lines.push(`EMAIL:${escapeText(d.email.trim())}`)
   if (d.address.trim()) lines.push(`ADR:;;${escapeText(d.address)};;;;`)
   const website = checkWebUrl(d.website)

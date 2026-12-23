@@ -6,9 +6,9 @@
  * 分機、暫停（,）、*、# 在 iPhone 與 Android 的行為不一致，一律不收。
  */
 
-/** 中文輸入法打出來的全形數字、括號與 +，看起來跟半形一樣，換成半形 */
-export function toHalfWidth(text: string): string {
-  return text.replace(/[\uff01-\uff5e]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+/** 看起來跟一般號碼一樣的字換成一般的寫法：全形數字、括號與 + 換半形，從通訊錄複製時夾帶的看不見的方向字元拿掉 */
+export function plainPhoneText(text: string): string {
+  return text.replace(/\p{Cf}/gu, '').replace(/[\uff01-\uff5e]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
 }
 
 /**
@@ -26,11 +26,12 @@ export function normalizePhoneNumber(raw: string): string | null {
   const text = raw.trim()
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text)) return null
-  const half = toHalfWidth(text)
+  const half = plainPhoneText(text)
   if (/\(\s*0\s*\)/.test(half)) return null
   const bare = half
-    // 空白、各種橫線、點、括號，以及從通訊錄複製時夾帶的看不見的方向字元
-    .replace(/[\s\p{Pd}\p{Cf}.()]/gu, '')
+    .replace(/[\s\p{Pd}.()]/gu, '')
   if (!/^\+?[0-9]+$/.test(bare) || bare.startsWith('+8860')) return null
+  // 空格兩邊都是六位以上：兩支沒寫區碼的市話
+  if (!bare.startsWith('+') && half.split(/\s+/).filter(part => part.replace(/\D/g, '').length >= 6).length > 1) return null
   return bare.replace('+', '').length <= maxDigits(bare) ? bare : null
 }

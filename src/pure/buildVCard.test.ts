@@ -72,6 +72,7 @@ describe('vCard 3.0 的跳脫與折行（#26）', () => {
       [{ website: 'example.com' }, 'URL:https://example.com'], [{ website: 'http://nas.local' }, 'URL:http://nas.local'], [{ website: 'https://line.me/ti/p/~abc' }, 'URL:https://line.me/ti/p/~abc'],
       [{ email: ' a@b.co ' }, 'EMAIL:a@b.co'], [{ phone: '02-1234-5678 分機 123' }, 'TEL:02-1234-5678 分機 123'],
       [{ phone: '０９１２３４５６７８' }, 'TEL:0912345678'], [{ phone: '（０２）１２３４－５６７８＃９' }, 'TEL:(02)1234-5678#9'], [{ phone: '+886 912 345 678' }, 'TEL:+886 912 345 678'],
+      [{ phone: '\u200e+886912345678\u202c' }, 'TEL:+886912345678'],
     ] as const) expect(lines(buildVCard({ ...EMPTY, firstName: 'A', ...good }))).toContain(line)
   })
 
