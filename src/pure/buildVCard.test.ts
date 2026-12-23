@@ -30,3 +30,70 @@ describe('buildVCard', () => {
     expect(buildVCard({ firstName: '', lastName: '', phone: '', email: '', org: '', title: '', address: '', website: '' })).toBe('')
   })
 })
+
+const EMPTY = { firstName: '', lastName: '', phone: '', email: '', org: '', title: '', address: '', website: '' }
+const lines = (payload: string) => payload.split('\r\n')
+
+/** 期望值照 RFC 2426 第 2.4.2、2.6、4 節手寫，不用本站的解析器推回來 */
+describe('vCard 3.0 的跳脫與折行（#26）', () => {
+  it('反斜線、分號、逗號與換行都跳脫，不會多切一欄、不會多出一行', () => {
+    const out = buildVCard({
+      ...EMPTY, firstName: 'Jane\nTEL:+123', lastName: 'Doe;Lab', org: 'A, B; C\\D', title: 'x\r\ny', address: '中正路 1 號, 2 樓; 後棟', phone: '02-1234,5',
+    })
+    expect(lines(out)).toEqual([
+      'BEGIN:VCARD', 'VERSION:3.0',
+      'N:Doe\\;Lab;Jane\\nTEL:+123;;;',
+      'FN:Jane\\nTEL:+123 Doe\\;Lab',
+      'ORG:A\\, B\\; C\\\\D',
+      'TITLE:x\\ny',
+      'TEL:02-1234\\,5',
+      'ADR:;;中正路 1 號\\, 2 樓\\; 後棟;;;;',
+      'END:VCARD',
+    ])
+  })
+
+  it('網站是網址，不套文字的跳脫規則', () => {
+    const website = 'https://example.com/a,b;c?x=1'
+    expect(lines(buildVCard({ ...EMPTY, firstName: 'A', website }))).toContain(`URL:${website}`)
+  })
+
+  it('網站裡有空格、換行或反斜線就停下來', () => {
+    for (const website of ['https://a.tw\r\nTEL:1', 'LINE: abc', 'https://a.tw\\b']) {
+      expect(buildVCard({ ...EMPTY, firstName: 'A', website }), website).toBe('')
+    }
+  })
+
+  it('網站、Email、電話填了就要是能用的（只檢查有填的）', () => {
+    for (const bad of [
+      { website: 'https://' }, { website: 'casper' }, { website: 'javascript:alert(1)' }, { website: 'https://a.tw/50%' },
+      { email: 'casper@' }, { email: 'a@b.co, c@d.co' }, { phone: 'abc' }, { phone: '-' }, { phone: '分機123' }, { phone: '#123' },
+    ]) expect(buildVCard({ ...EMPTY, firstName: 'A', ...bad }), JSON.stringify(bad)).toBe('')
+    for (const [good, line] of [
+      [{ website: 'example.com' }, 'URL:https://example.com'], [{ website: 'http://nas.local' }, 'URL:http://nas.local'], [{ website: 'https://line.me/ti/p/~abc' }, 'URL:https://line.me/ti/p/~abc'],
+      [{ email: ' a@b.co ' }, 'EMAIL:a@b.co'], [{ phone: '02-1234-5678 分機 123' }, 'TEL:02-1234-5678 分機 123'],
+      [{ phone: '０９１２３４５６７８' }, 'TEL:0912345678'], [{ phone: '（０２）１２３４－５６７８＃９' }, 'TEL:(02)1234-5678#9'], [{ phone: '+886 912 345 678' }, 'TEL:+886 912 345 678'],
+    ] as const) expect(lines(buildVCard({ ...EMPTY, firstName: 'A', ...good }))).toContain(line)
+  })
+
+  it('超過 75 bytes 就折行：不切斷中文、emoji 與跳脫字元，接回去跟原本一樣', () => {
+    const address = '臺北市信義區信義路五段七號😀,'.repeat(6)
+    const out = buildVCard({ ...EMPTY, firstName: 'A', address })
+    for (const line of lines(out)) {
+      expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75)
+      expect(line).not.toContain('\ufffd')
+      expect(line.replace(/\\\\/g, '')).not.toMatch(/\\$/)
+    }
+    expect(lines(out).filter(l => l.startsWith(' ')).length).toBeGreaterThan(2)
+    expect(out.replace(/\r\n /g, '')).toContain(`ADR:;;${'臺北市信義區信義路五段七號😀\\,'.repeat(6)};;;;`)
+  })
+
+  it('剛好 75 bytes 不折，76 bytes 才折', () => {
+    const at75 = 'a'.repeat(75 - 'TITLE:'.length)
+    expect(buildVCard({ ...EMPTY, firstName: 'A', title: at75 })).toContain(`\r\nTITLE:${at75}\r\n`)
+    expect(buildVCard({ ...EMPTY, firstName: 'A', title: `${at75}b` })).toContain(`\r\nTITLE:${at75}\r\n b\r\n`)
+  })
+
+  it('只有空白的欄位當成沒填', () => {
+    expect(buildVCard({ ...EMPTY, firstName: 'A', org: '  ' })).not.toContain('ORG')
+  })
+})

@@ -60,6 +60,25 @@ describe('GeneratorTool', () => {
   })
 })
 
+describe('內容改成不能用的那一刻（#31）', () => {
+  it('預覽、四顆按鈕一起失效，不留上一筆可以下載；改對就恢復', async () => {
+    const w = mount(GeneratorTool, { props: { defaultType: 'url' } })
+    const field = w.find('input[type="url"]')
+    const disabled = () => ['dl-png', 'dl-svg', 'dl-jpg', 'dl-copy', 'dock-png', 'dock-copy'].map(t => w.find(`[data-test="${t}"]`).attributes('disabled') !== undefined)
+    await field.setValue('https://example.com')
+    await flushPromises()
+    expect(disabled()).toEqual([false, false, false, false, false, false])
+    await field.setValue('javascript://alert(1)')
+    await flushPromises()
+    expect(w.findComponent(QrPreview).props('data')).toBe('')
+    expect(disabled()).toEqual([true, true, true, true, true, true])
+    await field.setValue('https://example.com/ok')
+    await flushPromises()
+    expect(w.findComponent(QrPreview).props('data')).toBe('https://example.com/ok')
+    expect(disabled()).toEqual([false, false, false, false, false, false])
+  })
+})
+
 describe('從 /scan/ 交棒過來的內容', () => {
   beforeEach(() => clearScanHandoff())
 

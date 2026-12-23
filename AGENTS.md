@@ -169,6 +169,7 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - **收進欄名旁的「?」**（`src/components/HelpTip.vue`）：只收「長、而且不看也能把欄位填完」的說明；
   錯誤、條件式提醒、填寫規則、列印尺寸、掃描的警告與指引**一律看得到**。`src/helpNotes.test.ts` 兩個方向都鎖。
   欄位用 `aria-describedby` 指到說明框，「?」不放進 legend 或 `<label>`，只有圖示的按鈕補 sr-only 文字（細節見 `docs/ui.md`）。
+- **內容不完整或放不進去就停下來說明**，不產生掃了會錯的 QR Code；掃描結果放不進本站表單時不給「用這個內容再做一張」（`docs/scan.md`、`docs/ui.md`）。
 - **掃描結果的警告只給認不出類型的內容**：認得出類型的改成一句中性說明，認不出的照舊警告，不要放寬（`ScanResultView.test.ts` 兩邊都鎖）。
 - **隱私只說一次**：工具卡頂部一行（`PrivacyNote.vue`），預覽框與標題上不要再加「不傳雲端」貼紙（頁尾那行保留）。
 - **圖示：不用 emoji**：圖示一律用 Lucide 的 `i-lucide-<名稱>`，`presetIcons` **不得設 `cdn`、不得開 `autoInstall`**；

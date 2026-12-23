@@ -1,9 +1,8 @@
-export interface EmailInputData { to: string; subject: string; body: string }
+import { encodeMailto, type EmailInputData } from './mailto'
 
-export function buildEmail({ to, subject, body }: EmailInputData): string {
-  if (!to.trim()) return ''
-  const params: string[] = []
-  if (subject) params.push(`subject=${encodeURIComponent(subject)}`)
-  if (body) params.push(`body=${encodeURIComponent(body)}`)
-  return `mailto:${to.trim()}${params.length ? '?' + params.join('&') : ''}`
+export type { EmailInputData }
+
+/** 收件者不是一個完整的 Email，或內容放不進 mailto，就回空字串 */
+export function buildEmail(data: EmailInputData): string {
+  return encodeMailto(data) ?? ''
 }

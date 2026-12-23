@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import HelpTip from '../HelpTip.vue'
 import { reactive, watch, useId } from 'vue'
-import { buildWifi, type WifiEncryption, type WifiInputData } from '@/pure/buildWifi'
+import FieldMessage from './FieldMessage.vue'
+import { buildWifi, isWifiPasswordMissing, type WifiEncryption, type WifiInputData } from '@/pure/buildWifi'
+import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
 const props = defineProps<{ initial?: WifiInputData }>()
 const f = reactive<WifiInputData>({
@@ -9,6 +11,9 @@ const f = reactive<WifiInputData>({
 })
 watch(f, () => emit('update:payload', buildWifi({ ...f })), { immediate: true, deep: true })
 const uid = useId()
+const ssidMessage = useFieldMessage(() => ({ ...f }), () => (!f.ssid.trim() && f.password ? '還沒填 WiFi 名稱。' : null)).shown
+const passwordMessage = useFieldMessage(() => ({ ...f }), () =>
+  f.ssid.trim() && isWifiPasswordMissing(f) ? '還沒填密碼。這個 WiFi 不用密碼的話，下面的加密方式選「不用密碼」。' : null).shown
 </script>
 <template>
   <div class="space-y-3">
@@ -17,10 +22,14 @@ const uid = useId()
         <template #head><label :for="`${uid}-ssid`" class="text-sm text-muted">WiFi 名稱</label></template>
         <p>手機 WiFi 清單上看到的那個名稱（路由器設定頁上叫 SSID），大小寫、空格都要跟路由器設定的一模一樣。之後換了密碼，要重新產生一張替換。</p>
       </HelpTip>
-      <input :id="`${uid}-ssid`" v-model="f.ssid" :aria-describedby="`${uid}-ssid-help`" data-test="ssid" class="input-base mt-1" />
+      <input :id="`${uid}-ssid`" v-model="f.ssid" :aria-describedby="`${uid}-ssid-help ${uid}-ssid-msg`" data-test="ssid" class="input-base mt-1" />
+      <FieldMessage :id="`${uid}-ssid-msg`" :message="ssidMessage" tone="todo" />
     </div>
-    <label class="block"><span class="text-sm text-muted">密碼</span>
-      <input v-model="f.password" data-test="password" class="input-base mt-1" :disabled="f.encryption === 'nopass'" /></label>
+    <div>
+      <label class="block"><span class="text-sm text-muted">密碼</span>
+        <input v-model="f.password" :aria-describedby="`${uid}-pw-msg`" data-test="password" class="input-base mt-1" :disabled="f.encryption === 'nopass'" /></label>
+      <FieldMessage :id="`${uid}-pw-msg`" :message="passwordMessage" tone="todo" />
+    </div>
     <div>
       <HelpTip name="加密方式" :id="`${uid}-enc-help`">
         <template #head><label :for="`${uid}-enc`" class="text-sm font-700 text-ink">加密方式</label></template>

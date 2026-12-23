@@ -114,16 +114,16 @@ describe('QR payload 解析成站內產生器型別', () => {
   })
 
   it('Email 的 plus address：+ 是收件者的一部分，不是空白', () => {
-    // `+` 只有在 query value 裡才代表空白；mailto 的位址部分不適用那條規則，
+    // `+` 代表空白是網頁表單的慣例，mailto 不適用；
     // 把 casper+news@example.com 讀成 casper news@example.com 會直接寄不出去。
     const r = parseScanPayload('mailto:casper+news@example.com')
-    expect(r.kind === 'email' && r.data.to).toBe('casper+news@example.com')
+    expect(r.kind === 'email' && r.data?.to).toBe('casper+news@example.com')
   })
 
-  it('plus address 帶主旨時，位址與 query 兩邊的 + 規則各自成立', () => {
+  it('plus address 帶主旨時，主旨裡的 + 也照字面（RFC 6068：空白是 %20，+ 就是 +）', () => {
     const r = parseScanPayload('mailto:casper+news@example.com?subject=a+b')
     expect(r.kind === 'email' && r.data).toEqual({
-      to: 'casper+news@example.com', subject: 'a b', body: '',
+      to: 'casper+news@example.com', subject: 'a+b', body: '',
     })
   })
 
@@ -138,11 +138,9 @@ describe('QR payload 解析成站內產生器型別', () => {
     expect(r.kind === 'phone' && r.data).toEqual({ number: '+886912345678' })
   })
 
-  it('簡訊（SMSTO 與 sms: 兩種寫法）', () => {
+  it('簡訊（SMSTO）：第二個冒號之後都是訊息', () => {
     const a = parseScanPayload('SMSTO:0912345678:晚點見:記得帶傘')
     expect(a.kind === 'sms' && a.data).toEqual({ number: '0912345678', message: '晚點見:記得帶傘' })
-    const b = parseScanPayload('sms:0912345678?body=hi')
-    expect(b.kind === 'sms' && b.data).toEqual({ number: '0912345678', message: 'hi' })
   })
 
   it('其他一律當純文字，不臆測型別', () => {
@@ -160,6 +158,178 @@ describe('QR payload 解析成站內產生器型別', () => {
   })
 })
 
+/**
+ * 認得出類型，但本站表單放不進去：類型照標、原文照顯示，`data` 是 null，不能拿去重新產生。
+ * 期望值都是手寫的，不從 builder 推回來。
+ */
+describe('放不進本站表單的內容不交棒', () => {
+  const vcard = (...body: string[]) => ['BEGIN:VCARD', 'VERSION:3.0', ...body, 'END:VCARD'].join('\r\n')
+
+  it.each([
+    // WiFi（#30）
+    ['wifi', 'WIFI:T:WPA2-EAP;S:Office;E:PEAP;PH2:MSCHAPV2;I:alice;P:secret;H:false;;'],
+    ['wifi', 'WIFI:T:SAE;S:Lab;P:secret;H:false;;'],
+    ['wifi', 'WIFI:T:WPA2;S:Lab;P:secret;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;R:1;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;K:abc;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;X:1;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:one;P:two;H:false;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;S:Lab2;P:one;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;H:yes;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;;'],
+    ['wifi', 'WIFI:T:nopass;S:Lab;P:secret;;'],
+    ['wifi', 'WIFI:S:Lab;P:secret;;'],
+    ['wifi', 'WIFI:T:WPA;S:"Lab";P:secret;;'],
+    ['wifi', 'WIFI:T:WPA;S:La\\b;P:secret;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret\\'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:secret;;H:true;;'],
+    ['wifi', 'WIFI:T:WPA;S:Lab;junk;P:secret;;'],
+    ['wifi', 'WIFI:T:WPA;S:La\nb;P:secret;;'],
+    // 有些手機直接找 H:、P: 這種標記，密碼裡沒跳脫的會被當成另一欄
+    ['wifi', 'WIFI:T:WPA;S:Lab;P:1234H:true;;'],
+    ['wifi', 'WIFI:T:WPA;S:MyP:x;P:secret;;'],
+    // 電子名片（#26）
+    ['vcard', vcard('N:;;;;', 'FN:口袋工具', 'ORG:口袋工具')],
+    ['vcard', vcard('FN:Jane Doe', 'TEL:123')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'FN:')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'ORG;;:ACME')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'ORG;:ACME')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'URL:https://')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'EMAIL:casper@')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'TEL:abc')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'FN:Jane Doe', 'TEL:1', 'TEL:2')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'EMAIL:a@b.co', 'EMAIL:c@d.co')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'NOTE:hi')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'item1.URL:https://a.tw', 'item1.X-ABLabel:LINE')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'TEL;TYPE=CELL:0912')],
+    ['vcard', vcard('N:Doe;Jane;Q;Dr.;', 'FN:Jane Doe')],
+    ['vcard', vcard('N:Doe;Jane,Janet;;;')],
+    ['vcard', vcard('N:王;小明;;;', 'FN:王小明')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'ADR:;;1 Main St;Taipei;;100;Taiwan')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'ADR:;;1 Main St\\nFloor 2;;;;')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'ORG:ACME;Sales')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'TITLE:a\\')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'URL:https\\://a.tw')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'broken line')],
+    ['vcard', vcard('N;ENCODING=QUOTED-PRINTABLE:=E7=8E=8B;;;;')],
+    ['vcard', vcard('N:Doe;Jane;;;').replace('3.0', '2.1')],
+    ['vcard', vcard('N:Doe;Jane;;;').replace('3.0', '4.0')],
+    ['vcard', vcard('N:Doe;Jane;;;').replace('\r\nEND:VCARD', '')],
+    ['vcard', `${vcard('N:Doe;Jane;;;')}\r\n${vcard('N:Roe;Rick;;;')}`],
+    ['vcard', vcard()],
+    // Email（#27）
+    ['email', 'mailto:a@b.co,c@d.co?subject=hi'],
+    ['email', 'mailto:a@b.co?cc=c@d.co&subject=hi'],
+    ['email', 'mailto:a@b.co?bcc=c@d.co'],
+    ['email', 'mailto:a@b.co?subject=1&subject=2'],
+    ['email', 'mailto:a@b.co?subject=100%'],
+    ['email', 'mailto:a%zz@b.co'],
+    ['email', 'mailto:a@b.co?subject=a%0D%0Ab'],
+    ['email', 'mailto:a@b.co?subject=a#b'],
+    ['email', 'mailto:a@b.co?subject'],
+    ['email', 'mailto:a@b.co?body=Hello '],
+    ['email', 'mailto:a@b.co?subject=a b'],
+    ['email', 'mailto: a@b.co'],
+    ['email', 'mailto:not-an-address?subject=hi'],
+    ['email', 'MATMSG:TO:a@b.co;SUB:hi;BODY:x;CC:c@d.co;;'],
+    ['email', 'MATMSG:TO:a@b.co;TO:c@d.co;SUB:hi;BODY:x;;'],
+    ['email', 'MATMSG:TO:a@b.co;SUB:hi;BODY:x'],
+    // 電話（#29）
+    ['phone', 'tel:+886212345678;ext=123'],
+    ['phone', 'tel:1234;phone-context=+886'],
+    ['phone', 'tel:+886212345678;isub=1;isub=2'],
+    ['phone', 'tel:02-1234-5678,123'],
+    ['phone', 'tel:%2B886912345678'],
+    ['phone', 'tel:0912%zz'],
+    ['phone', 'tel:*67'],
+    ['phone', 'tel:０９１２'],
+    ['phone', 'tel:+886(0)912345678'],
+    ['phone', 'tel:+8860912345678'],
+    ['phone', 'tel:09123456780933123456'],
+    // 簡訊（#28）：sms: 跟本站產生的 SMSTO 是兩種格式，不替使用者改寫
+    ['sms', 'sms:+15550100101,+15550100102?body=JOIN&foo=bar'],
+    ['sms', 'sms:0912345678?body=a&body=b'],
+    ['sms', 'sms:0912345678?body=100%'],
+    ['sms', 'sms:0912345678?body=hi'],
+    ['sms', 'sms:0912345678'],
+    ['sms', 'SMSTO:hello:JOIN'],
+    ['sms', 'SMSTO:+1,+2:JOIN'],
+    ['sms', 'SMSTO:+886 (0)912345678:JOIN'],
+    // 網址（#31）
+    ['url', 'https://user:pass@example.com/'],
+    ['url', 'https://example.com/?d=50%'],
+    ['url', 'https:///path'],
+    ['url', 'http://'],
+    ['url', 'https://example.com:99999/'],
+    ['url', 'https://exa mple.com/'],
+  ])('%s %j', (kind, text) => {
+    const r = parseScanPayload(text)
+    expect(r.kind).toBe(kind)
+    expect(r.data).toBeNull()
+  })
+
+  it.each(['WIFI:T:WPA;P:secret;;', 'mailto:?subject=hi', 'tel:', 'SMSTO::JOIN', 'MATMSG:SUB:hi;;'])(
+    '少了最重要的那一欄，類型當純文字，也不交棒：%s', (text) => {
+      const r = parseScanPayload(text)
+      expect(r.kind).toBe('text')
+      expect(r.data).toBeNull()
+    })
+})
+
+describe('外部來源的合法寫法讀得對', () => {
+  const read = (text: string) => parseScanPayload(text).data
+
+  it('vCard：折行、群組、跳脫、LF 換行與沒有差別的參數', () => {
+    expect(read([
+      'BEGIN:VCARD', 'VERSION:3.0', 'N:Doe\\;Lab;Jane;;;', 'FN:Jane Doe\\;Lab', 'ORG:Very Long Organi', ' zation\\, Inc.', 'TITLE:R\\\\D\\, PM',
+      'item1.TEL;TYPE=VOICE:+886 2 1234 5678', 'EMAIL;TYPE=INTERNET:a@b.co', 'ADR:;;1 Main St\\, 2F;;;;', 'URL;VALUE=uri:https://exam', '\tple.com/a,b;c', 'END:VCARD', '',
+    ].join('\n'))).toEqual({
+      firstName: 'Jane', lastName: 'Doe;Lab', phone: '+886 2 1234 5678', email: 'a@b.co', org: 'Very Long Organization, Inc.',
+      title: 'R\\D, PM', address: '1 Main St, 2F', website: 'https://example.com/a,b;c',
+    })
+  })
+
+  it('vCard：引號包住的參數值不會切錯，值照樣讀得到', () => {
+    expect(read('BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nORG;CHARSET="UTF-8":A:B\r\nEND:VCARD')).toMatchObject({ org: 'A:B' })
+    expect(read('BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nTEL;X-A="a:b;c":123\r\nEND:VCARD')).toBeNull()
+  })
+
+  it('vCard：姓名都空、只有公司（本站自己做的公司名片）照樣帶回去', () => {
+    const card = buildPayload('vcard', { firstName: '', lastName: '', phone: '', email: '', org: '口袋工具', title: '', address: '', website: '' })
+    expect(read(card)).toMatchObject({ firstName: '', lastName: '', org: '口袋工具' })
+  })
+
+  it('Email：RFC 6068 的位址範例、字面 +、三種換行', () => {
+    expect(read('mailto:gorby%25kremvax@example.com')).toEqual({ to: 'gorby%kremvax@example.com', subject: '', body: '' })
+    expect(read('mailto:unlikely%3Faddress@example.com?blat=foop'.replace('?blat=foop', ''))).toEqual({ to: 'unlikely?address@example.com', subject: '', body: '' })
+    expect(read('MAILTO:a@b.co?Subject=a+b%20c&BODY=1%0D%0A2%0A3%0D4')).toEqual({ to: 'a@b.co', subject: 'a+b c', body: '1\n2\n3\n4' })
+  })
+
+  it('Email：讀進來再做一張，換行一律是 %0D%0A', () => {
+    const r = parseScanPayload('mailto:infobot@example.com?body=send%20current-issue%0D%0Asend%20index')
+    expect(r.kind === 'email' && r.data && buildPayload('email', r.data)).toBe('mailto:infobot@example.com?body=send%20current-issue%0D%0Asend%20index')
+  })
+
+  it('欄位標記只看自己那種格式的：WiFi 密碼裡的 BODY:、信件主旨的 RE: 都是普通文字', () => {
+    expect(parseScanPayload('WIFI:T:WPA;S:Lab;P:passwordBODY:2026;;').data).toMatchObject({ password: 'passwordBODY:2026' })
+    expect(parseScanPayload('MATMSG:TO:a@b.co;SUB:RE: Meeting;BODY:Hello;;').data).toEqual({ to: 'a@b.co', subject: 'RE: Meeting', body: 'Hello' })
+    expect(parseScanPayload('MATMSG:TO:a@b.co;SUB:hi;BODY:SUB:x;;').data).toBeNull()
+  })
+
+  it('WiFi：省略 T 是開放網路，沒跳脫的冒號與逗號照字面', () => {
+    expect(read('WIFI:S:Guest;;')).toEqual({ ssid: 'Guest', password: '', encryption: 'nopass', hidden: false })
+    expect(read('WIFI:S:咖啡😀;T:WPA;P:a:b,c;H:true;;')).toEqual({ ssid: '咖啡😀', password: 'a:b,c', encryption: 'WPA', hidden: true })
+    expect(read('WIFI:T:WEP;S:Old;P:\\\\\\;\\,\\:\\";;')).toEqual({ ssid: 'Old', password: '\\;,:"', encryption: 'WEP', hidden: false })
+  })
+
+  it('開頭有空白或換行時，號碼不會被切掉', () => {
+    expect(read('\n tel:0912345678')).toEqual({ number: '0912345678' })
+  })
+})
+
 describe('解析與既有 builder 必須可往返', () => {
   const cases = [
     ['url', { url: 'https://example.com/a?b=1#c' }],
@@ -172,6 +342,11 @@ describe('解析與既有 builder 必須可往返', () => {
     }],
     ['email', { to: 'a@b.co', subject: '主旨 & 符號', body: '多行\n內容' }],
     ['email', { to: 'casper+news@example.com', subject: '電子報', body: '內容' }],
+    ['email', { to: 'a?b@example.com', subject: 'a+b & 100%', body: '#1\n?2' }],
+    ['vcard', {
+      firstName: 'Jane, Q', lastName: 'Doe;Lab', phone: '02-1234-5678', email: 'a@b.co',
+      org: 'A\\B; C, D', title: '工程師😀, PM', address: '臺北市信義區信義路五段七號, 三十五樓之一; 後棟（靠近捷運站二號出口）', website: 'https://example.com/a,b;c?x=1',
+    }],
     ['phone', { number: '+886912345678' }],
     ['sms', { number: '0912345678', message: '訊息:內含冒號' }],
   ] as const

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import HelpTip from '../HelpTip.vue'
 import { reactive, watch, useId } from 'vue'
+import FieldMessage from './FieldMessage.vue'
 import { buildVCard, type VCardInputData } from '@/pure/buildVCard'
+import { vcardIssues } from '@/pure/vcard'
+import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
 const props = defineProps<{ initial?: VCardInputData }>()
 const f = reactive<VCardInputData>({
@@ -10,6 +13,11 @@ const f = reactive<VCardInputData>({
 })
 watch(f, () => emit('update:payload', buildVCard({ ...f })), { immediate: true, deep: true })
 const uid = useId()
+const field = (name: 'phone' | 'email' | 'website', message: string) =>
+  reactive(useFieldMessage(() => f[name], () => (vcardIssues(f)[name] ? message : null)))
+const phone = field('phone', '請從電話號碼開始寫，分機放在後面；不填就把這一欄清空。')
+const email = field('email', '請填一個完整的 Email，例如 name@example.com。')
+const website = field('website', '請填一個完整的網址，例如 https://example.com。')
 </script>
 <template>
   <div>
@@ -21,12 +29,21 @@ const uid = useId()
     <div role="group" :aria-labelledby="`${uid}-label`" :aria-describedby="`${uid}-help`" class="grid grid-cols-2 gap-3 mt-1">
       <label class="block"><span class="text-sm text-muted">名</span><input v-model="f.firstName" class="input-base mt-1" /></label>
       <label class="block"><span class="text-sm text-muted">姓</span><input v-model="f.lastName" class="input-base mt-1" /></label>
-      <label class="block"><span class="text-sm text-muted">電話</span><input v-model="f.phone" class="input-base mt-1" /></label>
-      <label class="block"><span class="text-sm text-muted">Email</span><input v-model="f.email" class="input-base mt-1" /></label>
+      <div>
+        <label class="block"><span class="text-sm text-muted">電話</span><input v-model="f.phone" :aria-describedby="`${uid}-phone-msg`" :aria-invalid="!!phone.shown" class="input-base mt-1" @blur="phone.flush" /></label>
+        <FieldMessage :id="`${uid}-phone-msg`" :message="phone.shown" />
+      </div>
+      <div>
+        <label class="block"><span class="text-sm text-muted">Email</span><input v-model="f.email" :aria-describedby="`${uid}-email-msg`" :aria-invalid="!!email.shown" class="input-base mt-1" @blur="email.flush" /></label>
+        <FieldMessage :id="`${uid}-email-msg`" :message="email.shown" />
+      </div>
       <label class="block"><span class="text-sm text-muted">公司</span><input v-model="f.org" class="input-base mt-1" /></label>
       <label class="block"><span class="text-sm text-muted">職稱</span><input v-model="f.title" class="input-base mt-1" /></label>
       <label class="block col-span-2"><span class="text-sm text-muted">地址</span><input v-model="f.address" class="input-base mt-1" /></label>
-      <label class="block col-span-2"><span class="text-sm text-muted">網站</span><input v-model="f.website" class="input-base mt-1" /></label>
+      <div class="col-span-2">
+        <label class="block"><span class="text-sm text-muted">網站</span><input v-model="f.website" :aria-describedby="`${uid}-website-msg`" :aria-invalid="!!website.shown" class="input-base mt-1" @blur="website.flush" /></label>
+        <FieldMessage :id="`${uid}-website-msg`" :message="website.shown" />
+      </div>
     </div>
   </div>
 </template>

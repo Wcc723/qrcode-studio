@@ -13,6 +13,7 @@ import QRCodeStyling from 'qr-code-styling'
 import { mapToQrOptions } from './useQrCode'
 import { defaultStyle } from '@/types'
 import { decodeImageData } from '@/utils/zxing-reader'
+import { buildPayload } from '@/pure'
 
 // happy-dom 環境下 import.meta.url 不是 file: 網址，改用專案根目錄推路徑。
 const LOCAL_WASM = join(process.cwd(), 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm')
@@ -53,6 +54,15 @@ describe('非 ASCII 內容編碼後掃得回原文', () => {
     'WIFI:T:WPA;S:口袋咖啡_訪客;P:coffee2026;H:false;;',
     'SMSTO:0912345678:報名 😀',
     'https://www.pocketool.app/qrcode-studio/',
+    // 特殊字元、CRLF、折行與 % 編碼：圖裡存的要跟組出來的一個位元組都不差（#26 到 #31）
+    buildPayload('vcard', {
+      firstName: 'Jane, Q', lastName: 'Doe;Lab', phone: '02-1234-5678', email: 'a@b.co', org: 'A\\B; C', title: '工程師😀',
+      address: '臺北市信義區信義路五段七號, 三十五樓之一; 後棟（靠近捷運站二號出口）', website: 'https://example.com/a,b;c?x=1',
+    }),
+    buildPayload('email', { to: 'a?b@example.com', subject: 'a+b & 100%', body: '第一行\n第二行' }),
+    buildPayload('sms', { number: '+886 912-345-678', message: '時間 18:30\n100% a+b' }),
+    buildPayload('phone', { number: '(02) 1234-5678' }),
+    buildPayload('url', { url: 'example.com/path?utm_source=poster#menu' }),
   ]) {
     it(JSON.stringify(text).slice(0, 40), async () => {
       const results = await decodeImageData(renderMatrix(text) as unknown as ImageData, offlineOverrides)

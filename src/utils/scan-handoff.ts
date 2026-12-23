@@ -39,7 +39,8 @@ export function clearScanHandoff(): void {
 export function buildScanHandoff(result: ScanResult): ScanHandoff | null {
   const symbology = scanFormatToSymbology(result.format)
   if (symbology) return { kind: 'barcode', symbology, value: result.text }
-  if (!result.parsed) return null
+  // data 是 null：認得出類型，但本站的表單放不進去，不能拿一份少了東西的資料去重新產生
+  if (!result.parsed?.data) return null
   return { kind: 'qr', type: result.parsed.kind, data: result.parsed.data as PayloadInputMap[QrType] }
 }
 

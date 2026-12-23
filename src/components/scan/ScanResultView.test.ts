@@ -66,6 +66,9 @@ describe('認得出類型的內容不是網址，不出警告', () => {
     ['tel:', 'tel:+886912345678', '電話號碼'],
     ['SMSTO:', 'SMSTO:0912345678:你好', '簡訊'],
     ['sms:', 'sms:0912345678?body=hi', '簡訊'],
+    ['sms:（多位收件者）', 'sms:+15550100101,+15550100102?body=JOIN', '簡訊'],
+    ['tel:（分機）', 'tel:+886212345678;ext=123', '電話號碼'],
+    ['WiFi（公司帳號登入）', 'WIFI:T:WPA2-EAP;S:Office;E:PEAP;PH2:MSCHAPV2;I:alice;P:secret;H:false;;', 'WiFi 設定'],
   ])('%s', (_label, text, note) => {
     expectNeutral(qr(text), note)
   })
@@ -97,6 +100,17 @@ describe('認不出類型、又不是 http／https 的照舊警告', () => {
 })
 
 describe('http／https 照舊顯示要去哪', () => {
+  it('寫壞的網址：說打不開，不說它不是網址，也不給再做一張', () => {
+    for (const text of ['http://', 'https://exa mple.com/', 'https://example.com:99999/']) {
+      const w = view(qr(text))
+      expect(w.find('[data-test="scan-unsafe-scheme"]').exists(), text).toBe(false)
+      expect(w.find('[data-test="scan-broken-url"]').text()).toContain('打不開')
+      expect(w.find('[data-test="scan-open"]').exists()).toBe(false)
+      expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(false)
+      expect(w.find('[data-test="scan-keep-note"]').exists()).toBe(true)
+    }
+  })
+
   it('有網址開頭與會開到的網站，沒有警告也沒有中性說明', () => {
     const w = view(qr('https://example.com/a'))
     expect(w.find('[data-test="scan-uri-scheme"]').text()).toBe('https')
@@ -111,5 +125,36 @@ describe('http／https 照舊顯示要去哪', () => {
     expect(w.find('[data-test="scan-uri-scheme"]').exists()).toBe(false)
     expect(w.find('[data-test="scan-unsafe-scheme"]').exists()).toBe(false)
     expect(w.find('[data-test="scan-kind-note"]').exists()).toBe(false)
+  })
+})
+
+describe('本站表單放不進去的內容：留完整原文與複製，不給「用這個內容再做一張」', () => {
+  it.each([
+    ['wifi', 'WIFI:T:WPA2-EAP;S:Office;E:PEAP;PH2:MSCHAPV2;I:alice;P:secret;H:false;;'],
+    ['wifi', 'WIFI:T:SAE;S:Lab;P:secret;H:false;;'],
+    ['vcard', 'BEGIN:VCARD\r\nVERSION:3.0\r\nN:Doe;Jane;;;\r\nTEL:1\r\nTEL:2\r\nEND:VCARD'],
+    ['email', 'mailto:a@b.co?cc=c@d.co'],
+    ['phone', 'tel:+886212345678;ext=123'],
+    ['sms', 'sms:0912345678?body=hi'],
+    ['url', 'https://user:pass@example.com/'],
+    ['text', 'WIFI:T:WPA;P:pw;;'],
+  ])('%s %j', (_kind, text) => {
+    const w = view(qr(text))
+    expect(w.find('[data-test="scan-result-text"]').element.textContent).toBe(text)
+    expect(w.find('[data-test="scan-copy"]').exists()).toBe(true)
+    expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(false)
+    expect(w.find('[data-test="scan-keep-note"]').text()).toContain('可以複製')
+  })
+
+  it('換成放得進去的內容，按鈕就回來', async () => {
+    const w = view(qr('WIFI:T:SAE;S:Lab;P:secret;H:false;;'))
+    expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(false)
+    await w.setProps({ outcome: toScanOutcome([qr('WIFI:T:WPA;S:Lab;P:secret;H:false;;')]) })
+    expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(true)
+    expect(w.find('[data-test="scan-keep-note"]').exists()).toBe(false)
+  })
+
+  it('http／https 的開啟按鈕不受影響', () => {
+    expect(view(qr('https://example.com/?d=50%')).find('[data-test="scan-open"]').exists()).toBe(true)
   })
 })

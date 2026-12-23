@@ -2,20 +2,21 @@
  * QR payload → 站內產生器型別的解析。零依賴、零 DOM 的純函式。
  *
  * 設計約束：
- * - 每個 kind 的 `data` 形狀就是 src/pure/build*.ts 的輸入型別，所以
- *   `buildPayload(parse(p).kind, parse(p).data) === p` 必須成立（往返測試釘住）。
- *   「用此內容重新產生」靠的就是這個往返，不必另寫一套表單模型。
- * - 判不出來就是 `text`，絕不臆測。半殘的結構（例如缺 SSID 的 WIFI:）也回 text，
- *   寧可讓使用者看到原文，也不要把錯的欄位倒進產生器。
+ * - 「認得出類型」跟「本站表單放得進去」是兩件事。認得出、但再做一張會少掉或改掉東西時，
+ *   `kind` 照標、`data` 是 null：畫面照樣顯示完整原文，只是不給「用這個內容再做一張」。
+ * - `data` 的形狀就是 src/pure/build*.ts 的輸入型別；不是 null 時，`buildPayload(kind, data)`
+ *   一定做得出意思相同的內容（`handoffSafe` 把關，往返測試釘住）。
+ * - 判不出類型就是 `text`，絕不臆測。連最重要的那一欄都沒有（例如缺 SSID 的 WIFI:）也回 text，
+ *   但 `data` 是 null：再做一張只會多一個壞掉的 QR Code。
  * - 解析結果只是資料；是否可以點開由 `classifyUri` 單獨決定，且只認 http/https。
  */
 import type { QrType } from '@/types'
-import type { UrlInputData } from './buildUrl'
-import type { TextInputData } from './buildText'
+import { buildPayload, type PayloadInputMap } from './index'
 import type { WifiInputData, WifiEncryption } from './buildWifi'
-import type { VCardInputData } from './buildVCard'
-import type { EmailInputData } from './buildEmail'
-import type { PhoneInputData } from './buildPhone'
+import type { EmailInputData } from './mailto'
+import { decodeMailto } from './mailto'
+import { decodeVCard } from './vcard'
+import { WEB_SCHEMES } from './webUrl'
 import type { SmsInputData } from './buildSms'
 
 export interface UriInfo {
@@ -30,9 +31,6 @@ export interface UriInfo {
 }
 
 const NO_URI: UriInfo = { scheme: null, host: null, openable: false, href: null }
-
-/** 只有這兩個 scheme 允許提供直接開啟。其餘（含未知 scheme）一律只顯示文字。 */
-const OPENABLE_SCHEMES = new Set(['http', 'https'])
 
 /**
  * 去掉前後空白與 C0／C1 控制字元再判定。
@@ -49,7 +47,8 @@ export function classifyUri(text: string): UriInfo {
   const m = /^([a-z][a-z0-9+.-]*):/i.exec(t)
   if (!m) return NO_URI
   const scheme = m[1].toLowerCase()
-  if (!OPENABLE_SCHEMES.has(scheme)) return { scheme, host: null, openable: false, href: null }
+  // 只有 http／https 允許提供直接開啟，其餘（含未知開頭）一律只顯示文字
+  if (!WEB_SCHEMES.has(scheme)) return { scheme, host: null, openable: false, href: null }
   let url: URL
   try {
     url = new URL(t)
@@ -60,215 +59,141 @@ export function classifyUri(text: string): UriInfo {
   return { scheme, host: url.hostname, openable: true, href: url.href }
 }
 
-export type ParsedScanPayload =
-  | { kind: 'url'; data: UrlInputData; uri: UriInfo }
-  | { kind: 'text'; data: TextInputData; uri: UriInfo }
-  | { kind: 'wifi'; data: WifiInputData; uri: UriInfo }
-  | { kind: 'vcard'; data: VCardInputData; uri: UriInfo }
-  | { kind: 'email'; data: EmailInputData; uri: UriInfo }
-  | { kind: 'phone'; data: PhoneInputData; uri: UriInfo }
-  | { kind: 'sms'; data: SmsInputData; uri: UriInfo }
+export type ParsedScanPayload = {
+  /** `data` 是 null：認得出類型，但不能原樣放回本站的表單 */
+  [K in QrType]: { kind: K; data: PayloadInputMap[K] | null; uri: UriInfo }
+}[QrType]
 
-/** 解析結果的 kind 一定是既有的 QrType，才能直接交棒給對應產生器。 */
-export type ParsedKind = ParsedScanPayload['kind'] & QrType
-
-/* ---------------- WIFI:T:…;S:…;P:…;H:…;; ---------------- */
+/* ---------------- WIFI:T:…;S:…;P:…;H:…;; 與 MATMSG:TO:…;SUB:…;BODY:…;; ---------------- */
 
 /**
- * WIFI 與 MATMSG 的欄位值用反斜線跳脫 `\ ; , : "`。要一個字元一個字元走，
- * 用 split(';') 會把跳脫過的分號也切開。
+ * 兩種格式共用：欄位以 `;` 分隔、整串以 `;;` 結束，值用反斜線跳脫 `\ ; , : "`。
+ * 要一個字元一個字元走，用 split(';') 會把跳脫過的分號也切開。
+ *
+ * 欄位重複、沒有冒號、多出規格沒有的跳脫、沒有好好結束，都代表「讀得懂一部分，但不確定」：
+ * `clean` 是 false，呼叫端只能拿 `fields` 判斷類型，不能拿去重新產生。
  */
-function splitEscapedFields(body: string): string[] {
-  const fields: string[] = []
-  let cur = ''
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i]
-    if (ch === '\\' && i + 1 < body.length) { cur += body[i + 1]; i++; continue }
-    if (ch === ';') { fields.push(cur); cur = ''; continue }
-    cur += ch
+const WIFI_MARK = /(?:[TSPHEAIRK]|PH2)$/
+const MATMSG_MARK = /(?:TO|SUB|BODY)$/
+
+function readFields(body: string, mark: RegExp): { fields: Map<string, string>; clean: boolean } {
+  const fields = new Map<string, string>()
+  let clean = true
+  let raw = ''
+  let value = ''
+  let key: string | null = null
+  let ended = false
+  const text = body.trimEnd()
+  for (let i = 0; i < text.length; i++) {
+    let ch = text[i]
+    if (ended) { clean = false; break }
+    if (ch === ';') {
+      if (raw === '') { ended = true; continue }
+      if (key === null || fields.has(key)) clean = false
+      else fields.set(key, value)
+      raw = value = ''
+      key = null
+      continue
+    }
+    if (ch === ':' && key === null) { key = value; value = ''; raw += ch; continue }
+    // 有些手機是直接找 `H:`、`P:` 這種標記，值裡沒跳脫的會被當成另一欄
+    if (ch === ':' && mark.test(value)) clean = false
+    if (ch === '\\') {
+      ch = text[++i] ?? ''
+      if (!/[\\;,:"]/.test(ch)) clean = false
+    } else if (ch === '"') clean = false // 沒跳脫的引號：有些工具拿來包住整個值，不確定算不算內容
+    raw += ch
+    value += ch
   }
-  if (cur) fields.push(cur)
-  return fields
+  if (!ended) {
+    clean = false
+    if (key !== null && !fields.has(key)) fields.set(key, value)
+  }
+  return { fields, clean }
 }
 
-function parseWifi(text: string): WifiInputData | null {
-  const body = text.slice('WIFI:'.length)
-  const fields = splitEscapedFields(body)
-  const map = new Map<string, string>()
-  for (const f of fields) {
-    const i = f.indexOf(':')
-    if (i <= 0) continue
-    const key = f.slice(0, i).toUpperCase()
-    if (!map.has(key)) map.set(key, f.slice(i + 1))
-  }
-  const ssid = map.get('S') ?? ''
+const hasOnly = (fields: Map<string, string>, keys: string[]) => [...fields.keys()].every(k => keys.includes(k))
+
+type Recognized<T> = { data: T | null } | null
+
+/** null：連網路名稱都沒有，不算認得出來 */
+function parseWifi(text: string): Recognized<WifiInputData> {
+  const { fields, clean } = readFields(text.slice('WIFI:'.length), WIFI_MARK)
+  const ssid = fields.get('S')
   if (!ssid) return null
-  const rawType = (map.get('T') ?? '').toUpperCase()
-  const encryption: WifiEncryption = rawType === 'WEP' ? 'WEP' : rawType === 'NOPASS' || rawType === '' ? 'nopass' : 'WPA'
-  return {
-    ssid,
-    password: encryption === 'nopass' ? '' : (map.get('P') ?? ''),
-    encryption,
-    hidden: (map.get('H') ?? '').toLowerCase() === 'true',
-  }
+  const encryption = fields.get('T') || 'nopass'
+  const password = fields.get('P') ?? ''
+  const hidden = fields.get('H') ?? 'false'
+  const fits = clean && hasOnly(fields, ['T', 'S', 'P', 'H'])
+    && ['WPA', 'WEP', 'nopass'].includes(encryption)
+    && ['true', 'false'].includes(hidden)
+    && !(encryption === 'nopass' && password)
+  return { data: fits ? { ssid, password, encryption: encryption as WifiEncryption, hidden: hidden === 'true' } : null }
 }
 
-/* ---------------- vCard ---------------- */
-
-const EMPTY_VCARD: VCardInputData = {
-  firstName: '', lastName: '', phone: '', email: '',
-  org: '', title: '', address: '', website: '',
-}
-
-function parseVCard(text: string): VCardInputData | null {
-  const lines = text.split(/\r\n|\r|\n/)
-  const d: VCardInputData = { ...EMPTY_VCARD }
-  let sawField = false
-  for (const line of lines) {
-    const i = line.indexOf(':')
-    if (i <= 0) continue
-    // 屬性可能帶參數（TEL;TYPE=CELL:…），取分號前那段當名稱
-    const name = line.slice(0, i).split(';')[0].trim().toUpperCase()
-    const value = line.slice(i + 1)
-    switch (name) {
-      case 'N': {
-        const parts = value.split(';')
-        d.lastName = parts[0] ?? ''
-        d.firstName = parts[1] ?? ''
-        sawField = true
-        break
-      }
-      case 'ORG': d.org = value; sawField = true; break
-      case 'TITLE': d.title = value; sawField = true; break
-      case 'TEL': if (!d.phone) { d.phone = value; sawField = true } break
-      case 'EMAIL': if (!d.email) { d.email = value; sawField = true } break
-      case 'ADR': d.address = value.split(';')[2] ?? ''; sawField = true; break
-      case 'URL': d.website = value; sawField = true; break
-      case 'FN': if (!d.firstName && !d.lastName) { d.firstName = value; sawField = true } break
-    }
-  }
-  return sawField ? d : null
-}
-
-/* ---------------- mailto: / MATMSG: ---------------- */
-
-/** query value 的解碼：`+` 在 application/x-www-form-urlencoded 裡代表空白。 */
-function decodeParam(value: string): string {
-  try {
-    return decodeURIComponent(value.replace(/\+/g, ' '))
-  } catch {
-    return value
-  }
-}
-
-/**
- * 位址的解碼：**不能**把 `+` 換成空白。`+` 代表空白只是 query string 的慣例，
- * mailto 的收件者部分不適用；plus address（casper+news@example.com）很常見，
- * 換成空白會把一個能用的信箱變成寄不出去的字串，而且畫面上看起來還很合理。
- */
-function decodeAddress(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
-function parseMailto(text: string): EmailInputData | null {
-  const rest = text.slice('mailto:'.length)
-  const qIndex = rest.indexOf('?')
-  const to = decodeAddress(qIndex === -1 ? rest : rest.slice(0, qIndex)).trim()
+function parseMatmsg(text: string): Recognized<EmailInputData> {
+  const { fields, clean } = readFields(text.slice('MATMSG:'.length), MATMSG_MARK)
+  const to = fields.get('TO')?.trim()
   if (!to) return null
-  const data: EmailInputData = { to, subject: '', body: '' }
-  if (qIndex !== -1) {
-    for (const pair of rest.slice(qIndex + 1).split('&')) {
-      const eq = pair.indexOf('=')
-      if (eq <= 0) continue
-      const key = pair.slice(0, eq).toLowerCase()
-      const value = decodeParam(pair.slice(eq + 1))
-      if (key === 'subject') data.subject = value
-      else if (key === 'body') data.body = value
-    }
-  }
-  return data
+  const fits = clean && hasOnly(fields, ['TO', 'SUB', 'BODY'])
+  return { data: fits ? { to, subject: fields.get('SUB') ?? '', body: (fields.get('BODY') ?? '').replace(/\r\n|\r/g, '\n') } : null }
 }
 
-function parseMatmsg(text: string): EmailInputData | null {
-  const fields = splitEscapedFields(text.slice('MATMSG:'.length))
-  const map = new Map<string, string>()
-  for (const f of fields) {
-    const i = f.indexOf(':')
-    if (i <= 0) continue
-    const key = f.slice(0, i).toUpperCase()
-    if (!map.has(key)) map.set(key, f.slice(i + 1))
-  }
-  const to = (map.get('TO') ?? '').trim()
-  if (!to) return null
-  return { to, subject: map.get('SUB') ?? '', body: map.get('BODY') ?? '' }
-}
+/* ---------------- tel: / SMSTO: ---------------- */
 
-/* ---------------- tel: / SMSTO: / sms: ---------------- */
+/** 掃到的號碼只收半形的一般寫法：產生器會幫忙轉的全形數字，在別人的 QR Code 裡代表它本來就有問題 */
+const isPlainNumber = (value: string) => /^[+\d\s().-]+$/.test(value)
 
-function parseSmsto(text: string): SmsInputData | null {
-  const rest = text.slice(text.indexOf(':') + 1)
+function parseSmsto(rest: string): SmsInputData | null {
   const sep = rest.indexOf(':')
   const number = (sep === -1 ? rest : rest.slice(0, sep)).trim()
-  if (!number) return null
-  return { number, message: sep === -1 ? '' : rest.slice(sep + 1) }
-}
-
-function parseSmsUri(text: string): SmsInputData | null {
-  const rest = text.slice(text.indexOf(':') + 1)
-  const qIndex = rest.indexOf('?')
-  const number = (qIndex === -1 ? rest : rest.slice(0, qIndex)).trim()
-  if (!number) return null
-  let message = ''
-  if (qIndex !== -1) {
-    for (const pair of rest.slice(qIndex + 1).split('&')) {
-      const eq = pair.indexOf('=')
-      if (eq > 0 && pair.slice(0, eq).toLowerCase() === 'body') message = decodeParam(pair.slice(eq + 1))
-    }
-  }
-  return { number, message }
+  return isPlainNumber(number) ? { number, message: sep === -1 ? '' : rest.slice(sep + 1) } : null
 }
 
 /* ---------------- 入口 ---------------- */
 
-export function parseScanPayload(text: string): ParsedScanPayload {
-  const uri = classifyUri(text)
-  const asText = (): ParsedScanPayload => ({ kind: 'text', data: { text }, uri })
+/** 表單裡只有這幾欄放得下換行；其他欄是單行輸入框，瀏覽器會把換行吃掉 */
+const MULTILINE_FIELDS = new Set(['text', 'message', 'body'])
+
+/** 最後一關：表單放得下，而且本站真的做得出來，才交棒 */
+function handoffSafe<K extends QrType>(kind: K, data: PayloadInputMap[K] | null): PayloadInputMap[K] | null {
+  if (!data) return null
+  const lostNewline = Object.entries(data).some(([k, v]) => typeof v === 'string' && !MULTILINE_FIELDS.has(k) && /[\r\n]/.test(v))
+  return !lostNewline && buildPayload(kind, data) ? data : null
+}
+
+export function parseScanPayload(raw: string): ParsedScanPayload {
+  const uri = classifyUri(raw)
+  const as = <K extends QrType>(kind: K, data: PayloadInputMap[K] | null) =>
+    ({ kind, data: handoffSafe(kind, data), uri }) as ParsedScanPayload
+  const incomplete: ParsedScanPayload = { kind: 'text', data: null, uri }
+
+  const text = raw.trimStart()
+  const rest = text.slice(text.indexOf(':') + 1)
   const upper = text.slice(0, 8).toUpperCase()
 
   if (upper.startsWith('WIFI:')) {
-    const data = parseWifi(text)
-    return data ? { kind: 'wifi', data, uri } : asText()
+    const wifi = parseWifi(text)
+    return wifi ? as('wifi', wifi.data) : incomplete
   }
   if (upper.startsWith('MATMSG:')) {
-    const data = parseMatmsg(text)
-    return data ? { kind: 'email', data, uri } : asText()
+    const mail = parseMatmsg(text)
+    return mail ? as('email', mail.data) : incomplete
   }
   if (upper.startsWith('SMSTO:')) {
-    const data = parseSmsto(text)
-    return data ? { kind: 'sms', data, uri } : asText()
+    return /^\s*(?::|$)/.test(rest) ? incomplete : as('sms', parseSmsto(rest))
   }
-  if (upper.startsWith('SMS:')) {
-    const data = text.includes('?') ? parseSmsUri(text) : parseSmsto(text)
-    return data ? { kind: 'sms', data, uri } : asText()
-  }
-  if (/^BEGIN:VCARD/i.test(text)) {
-    const data = parseVCard(text)
-    return data ? { kind: 'vcard', data, uri } : asText()
-  }
+  // sms: 認得出來，但本站做的是 SMSTO:，兩種在不同手機上的反應沒有保證一樣，不替使用者改格式
+  if (uri.scheme === 'sms') return rest.trim() ? as('sms', null) : incomplete
+  if (/^BEGIN:VCARD/i.test(text)) return as('vcard', decodeVCard(text))
   if (uri.scheme === 'mailto') {
-    const data = parseMailto(text)
-    return data ? { kind: 'email', data, uri } : asText()
+    return /^\s*(?:\?|$)/.test(rest) ? incomplete : as('email', decodeMailto(text))
   }
   if (uri.scheme === 'tel') {
-    const number = text.slice('tel:'.length).trim()
-    return number ? { kind: 'phone', data: { number }, uri } : asText()
+    const number = rest.trim()
+    return number ? as('phone', isPlainNumber(number) ? { number } : null) : incomplete
   }
-  if (uri.openable) {
-    return { kind: 'url', data: { url: text.trim() }, uri }
-  }
-  return asText()
+  // 寫壞的網址（http://、連接埠超出範圍）也標成網址，過不了 buildUrl 就不交棒
+  if (uri.scheme && WEB_SCHEMES.has(uri.scheme)) return as('url', { url: raw.trim() })
+  return { kind: 'text', data: { text: raw }, uri }
 }

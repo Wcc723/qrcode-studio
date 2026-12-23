@@ -18,3 +18,10 @@ describe('buildWifi', () => {
     expect(buildWifi({ ssid: '', password: 'x', encryption: 'WPA', hidden: false })).toBe('')
   })
 })
+
+describe('連不上的設定不產生內容（#30）', () => {
+  it('選了要密碼的加密方式卻沒填密碼', () => {
+    expect(buildWifi({ ssid: 'Cafe', password: '', encryption: 'WPA', hidden: false })).toBe('')
+    expect(buildWifi({ ssid: 'Cafe', password: '', encryption: 'WEP', hidden: false })).toBe('')
+  })
+})

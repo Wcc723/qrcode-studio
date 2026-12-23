@@ -14,6 +14,7 @@
 import { computed } from 'vue'
 import type { ScanOutcome } from '@/pure/scanResult'
 import type { ParsedScanPayload } from '@/pure/parseScanPayload'
+import { WEB_SCHEMES } from '@/pure/webUrl'
 import { useCopyText } from '@/composables/useCopyText'
 
 const props = defineProps<{ outcome: ScanOutcome }>()
@@ -41,8 +42,27 @@ const kindNotes: Partial<Record<ParsedScanPayload['kind'], string>> = {
 }
 const kindNote = computed(() => (single.value?.parsed ? kindNotes[single.value.parsed.kind] ?? null : null))
 
-/** 一維碼一定交棒到條碼產生器；QR 只有解析得出型別時才給「重新產生」。 */
-const canRegenerate = computed(() => !!single.value && (single.value.isLinear || !!single.value.parsed))
+/** 一維碼一定交棒到條碼產生器；QR 只有本站表單放得進全部內容時才給「重新產生」。 */
+const canRegenerate = computed(() => !!single.value && (single.value.isLinear || !!single.value.parsed?.data))
+
+/** 開頭是 http／https，卻少了網站名稱或寫法不對 */
+const brokenUrl = computed(() => !!single.value?.uri.scheme && WEB_SCHEMES.has(single.value.uri.scheme) && !single.value.uri.openable)
+
+/** 放不進表單時說一句為什麼沒有那顆按鈕；括號裡是這種類型常見的原因，不是診斷結果 */
+const keepReasons: Record<Exclude<ParsedScanPayload['kind'], 'text'>, string> = {
+  wifi: '例如 WPA3、要登入帳號的公司 WiFi，或少了密碼',
+  vcard: '例如第二支電話、電話的分類、部門或備註',
+  email: '例如多位收件者或副本',
+  phone: '例如分機，或 +886 後面多了一個 0',
+  sms: '例如多位收件者，或 sms: 開頭的寫法',
+  url: '例如網址裡有帳號密碼，或寫法不完整',
+}
+const keepNote = computed(() => {
+  const parsed = single.value?.parsed
+  if (!parsed || parsed.data) return null
+  if (parsed.kind === 'text') return '這個 QR Code 少了必要的資料，再做一張也不能用，所以沒有提供。上面是完整的原文，可以複製。'
+  return `這個 QR Code 有本站表單放不進去的內容（${keepReasons[parsed.kind]}），再做一張會跟原本不一樣，所以沒有提供。上面是完整的原文，可以複製。`
+})
 </script>
 
 <template>
@@ -71,7 +91,8 @@ const canRegenerate = computed(() => !!single.value && (single.value.isLinear ||
         <p v-if="single.uri.host" class="text-muted mt-1">
           會開到的網站：<span data-test="scan-uri-host" class="text-ink break-all">{{ single.uri.host }}</span>
         </p>
-        <p v-if="!single.uri.openable" data-test="scan-unsafe-scheme"
+        <p v-if="brokenUrl" data-test="scan-broken-url" class="mt-2 text-ink/80 leading-relaxed">這個網址寫得不完整，手機掃了打不開。</p>
+        <p v-else-if="!single.uri.openable" data-test="scan-unsafe-scheme"
           class="mt-2 text-ink/80 bg-pop-sun/40 border border-line rounded-xl p-3 leading-relaxed">
           這不是一般網址（開頭是 {{ single.uri.scheme }}:），可能會在你的裝置上做別的事。
           只有 http、https 開頭的網址才有開啟按鈕，這一筆只顯示文字，請自己判斷能不能信任。
@@ -92,6 +113,7 @@ const canRegenerate = computed(() => !!single.value && (single.value.isLinear ||
           用這個內容再做一張
         </button>
       </div>
+      <p v-if="keepNote" data-test="scan-keep-note" class="text-sm text-muted font-600 mt-3 leading-relaxed">{{ keepNote }}</p>
       <p v-if="copyError" data-test="scan-copy-error" class="text-sm text-muted font-600 mt-2">{{ copyError }}</p>
     </div>
 

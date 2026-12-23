@@ -7,6 +7,7 @@
  */
 import type { ErrorCorrectionLevel } from '@/types'
 import type { Locale } from '@/i18n/locale'
+import type { OtherType, WebUrlIssue } from '@/pure/webUrl'
 
 /** 「?」按鈕的無障礙名稱 */
 export const helpTipName: Record<Locale, (name: string) => string> = {
@@ -44,7 +45,14 @@ export interface GeneratorCopy {
   downloadHelpName: string
   downloadHelp: { strong: string; text: string }[]
   copyHelp: string
-  url: { label: string; help: string }
+  url: {
+    label: string
+    help: string
+    /** 不是打得開的網址時，欄位下方寫原因 */
+    issues: Record<WebUrlIssue, string>
+    /** 貼到別種內容時，指到對的類型 */
+    useOtherType: Record<OtherType, string>
+  }
 }
 
 export const generatorCopy: GeneratorCopy = {
@@ -61,6 +69,17 @@ export const generatorCopy: GeneratorCopy = {
   url: {
     label: '網址',
     help: '開頭沒有 https:// 的話會自動補上。網址越長，QR Code 的圖案越密，要印得小可以先換成短網址；網址後面 ? 開頭、用來分辨來源的那一段（例如 ?utm_source=poster）會原樣放進去。',
+    issues: {
+      'unsupported-scheme': '這不是一般網址。網址要用 https:// 或 http:// 開頭，手機掃了才會打開網頁。',
+      'missing-host': '網址不完整，請貼上整串網址，例如 https://example.com。',
+      'invalid-syntax': '網址裡有空格、看不見的字元，或寫法不對，請檢查後再試。',
+      'credentials-not-supported': '網址裡有帳號或密碼，掃到的人都看得到，請拿掉再做。',
+    },
+    useOtherType: {
+      email: '這是 Email，請改用上面的「Email」類型。',
+      phone: '這是電話號碼，請改用上面的「電話」類型。',
+      sms: '這是簡訊，請改用上面的「簡訊」類型。',
+    },
   },
 }
 

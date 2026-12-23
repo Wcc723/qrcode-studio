@@ -83,6 +83,11 @@ describe('從解碼結果組出交棒內容', () => {
     })
   })
 
+  it('本站表單放不進去的內容不交棒', () => {
+    expect(buildScanHandoff(singleResult('QRCode', 'WIFI:T:SAE;S:Lab;P:secret;H:false;;'))).toBeNull()
+    expect(buildScanHandoff(singleResult('QRCode', 'WIFI:T:WPA;P:secret;;'))).toBeNull()
+  })
+
   it('一維碼交棒到條碼產生器，帶符號學與原始值', () => {
     expect(buildScanHandoff(singleResult('EAN13', '4710088331236'))).toEqual({
       kind: 'barcode', symbology: 'ean13', value: '4710088331236',
