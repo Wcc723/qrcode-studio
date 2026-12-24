@@ -40,6 +40,8 @@ const CASES: Case[] = [
   { sheet: 'herwood-C3070', cell: 29, symbology: 'ean13', value: '2000000000015', lines: [] },
   { sheet: 'herwood-L3464', cell: 4, symbology: 'upca', value: '614141123452', lines: ['出口商品'] },
   { sheet: 'herwood-C3070', cell: 29, symbology: 'upca', value: '036000291452', lines: [] },
+  { sheet: 'herwood-L3464', cell: 4, symbology: 'ean8', value: '96385074', lines: ['小包裝商品'] },
+  { sheet: 'herwood-C3070', cell: 29, symbology: 'ean8', value: '55123457', lines: [] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'qr', value: 'https://example.com/a/1', lines: ['A-0001'] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'code128', value: 'A001', lines: [] },
   { sheet: 'herwood-L1748', cell: 0, symbology: 'code128', value: 'TP-0001', lines: ['筆記型電腦'] },

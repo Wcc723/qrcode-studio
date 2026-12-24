@@ -32,7 +32,7 @@ const t = batchCopy[useLocale().value].download
           <path fill="#000" :d="rectsPath([...tile.g.bearer, ...tile.g.bars])" />
           <text
             v-for="(d, i) in tile.g.texts" :key="i" :x="d.x" :y="d.y" text-anchor="middle" font-family="monospace"
-            :font-size="d.size" fill="#000">{{ d.s }}</text>
+            :font-size="d.size" :textLength="d.width" :lengthAdjust="d.width && 'spacingAndGlyphs'" fill="#000">{{ d.s }}</text>
         </svg>
         <p class="text-[11px] leading-tight text-muted font-700 mt-1 truncate" :title="tile.name" data-test="batch-preview-name">{{ tile.name }}</p>
       </li>

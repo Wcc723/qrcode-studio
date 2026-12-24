@@ -26,10 +26,15 @@ export interface PlanCanvas {
   textAlign: CanvasTextAlign
   imageSmoothingEnabled: boolean
   fillRect(x: number, y: number, w: number, h: number): void
-  fillText(text: string, x: number, y: number, maxWidth?: number): void
+  fillText(text: string, x: number, y: number): void
+  /** 沒有這個函式就照原字級畫 */
+  measureText?(text: string): { width: number }
 }
 
-/** 照計畫畫：白底、黑色矩形、文字。畫布的寬高由呼叫端先設成 plan.width × plan.height。 */
+/**
+ * 照計畫畫：白底、黑色矩形、文字。畫布的寬高由呼叫端先設成 plan.width × plan.height。
+ * 字型比預定的寬時縮小字級，不用 fillText 的寬度上限：字寬只比上限多一點點時，Safari 會整個字都不畫。
+ */
 export function paintPlan(ctx: PlanCanvas, plan: RasterPlan): void {
   ctx.imageSmoothingEnabled = false
   ctx.fillStyle = '#ffffff'
@@ -39,8 +44,9 @@ export function paintPlan(ctx: PlanCanvas, plan: RasterPlan): void {
   ctx.textAlign = 'center'
   for (const t of plan.texts) {
     ctx.font = `${t.size}px monospace`
-    if (t.width) ctx.fillText(t.s, t.x, t.y, t.width)
-    else ctx.fillText(t.s, t.x, t.y)
+    const w = t.width ? ctx.measureText?.(t.s).width ?? 0 : 0
+    if (t.width && w > t.width * 1.02) ctx.font = `${(t.size * t.width) / w}px monospace`
+    ctx.fillText(t.s, t.x, t.y)
   }
 }
 
