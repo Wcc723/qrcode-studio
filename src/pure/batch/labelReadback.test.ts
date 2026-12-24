@@ -16,7 +16,7 @@ import type { BarcodeSymbology } from '../validateBarcode'
 import { sheetById } from './labelSheets'
 import { cellRect, contentBox } from './labelLayout'
 import { estimateMeasure, printFont } from './printFonts'
-import { barcodeLabelModules, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg, type TextStyle } from './labelContent'
+import { barcodeCellCode, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg, type TextStyle } from './labelContent'
 import { makeQrMatrix } from './qrMatrix'
 
 const LOCAL_WASM = join(process.cwd(), 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm')
@@ -38,6 +38,8 @@ const CASES: Case[] = [
   { sheet: 'herwood-L3464', cell: 4, symbology: 'ean13', value: '4710088331236', lines: ['店內商品'] },
   { sheet: 'herwood-C3070', cell: 0, symbology: 'qr', value: 'https://example.com/asset/TP-0001', lines: ['TP-0001', '投影機'] },
   { sheet: 'herwood-C3070', cell: 29, symbology: 'ean13', value: '2000000000015', lines: [] },
+  { sheet: 'herwood-L3464', cell: 4, symbology: 'ean8', value: '96385074', lines: ['小包裝商品'] },
+  { sheet: 'herwood-C3070', cell: 29, symbology: 'ean8', value: '55123457', lines: [] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'qr', value: 'https://example.com/a/1', lines: ['A-0001'] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'code128', value: 'A001', lines: [] },
   { sheet: 'herwood-L1748', cell: 0, symbology: 'code128', value: 'TP-0001', lines: ['筆記型電腦'] },
@@ -57,7 +59,7 @@ function cellSvg(c: Case) {
     parts = () => qrLabelSvg(m)
   } else {
     const p = encodeBarcode(c.symbology, c.value)
-    code = { kind: 'barcode' as const, symbology: c.symbology, modules: barcodeLabelModules(p), hri: c.value }
+    code = barcodeCellCode(p)
     parts = (x: number, h: number) => barcodeLabelSvg(p, x, h)
   }
   const layout = layoutCell(box, code, c.lines, style, estimateMeasure)

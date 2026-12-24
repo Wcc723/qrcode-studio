@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { encodeBarcode, barcodeToSvg, BarcodeEncodeError } from './encodeBarcode'
+import { encodeBarcode, barcodeGeometry, barcodeToSvg, BarcodeEncodeError } from './encodeBarcode'
+
+/** SVG 裡印出來的數字：EAN 一位一個 <text>，照順序接起來 */
+const digits = (svg: string) => [...svg.matchAll(/>([^<]+)<\/text>/g)].map(m => m[1]).join('')
 
 /**
  * 黃金向量：每一條的位元樣式都以獨立的 ZXing C++（wasm）解碼器回讀驗證過，
@@ -148,7 +151,7 @@ describe('barcodeToSvg（純字串、零 DOM，SSR 與 node 測試都能跑）',
   })
   it('白底板覆蓋整張圖（含靜區），使用者沿邊裁切不會裁進靜區', () => {
     const svg = barcodeToSvg(pat, { moduleWidth: 2, height: 80 })
-    expect(svg).toContain('<rect width="226" height="102" fill="#ffffff"/>')
+    expect(svg).toContain('<rect width="226" height="96" fill="#ffffff"/>')
   })
   it('條紋是 rect 元素（真向量，不是點陣）', () => {
     const svg = barcodeToSvg(pat, { moduleWidth: 2, height: 80 })
@@ -156,7 +159,7 @@ describe('barcodeToSvg（純字串、零 DOM，SSR 與 node 測試都能跑）',
   })
   it('預設顯示人眼可讀碼，且內容是補完檢查碼的完整號碼', () => {
     const svg = barcodeToSvg(pat, { moduleWidth: 2 })
-    expect(svg).toContain('>5449000000996</text>')
+    expect(digits(svg)).toBe('5449000000996')
   })
   it('showText: false 時不產生 text 元素', () => {
     const svg = barcodeToSvg(pat, { moduleWidth: 2, showText: false })
@@ -184,6 +187,63 @@ describe('barcodeToSvg（純字串、零 DOM，SSR 與 node 測試都能跑）',
   })
 })
 
+/**
+ * 尺寸與數字排法照 GS1 General Specifications Release 26.0：條高 5.2.3.2、靜區表 5-12、數字 5.2.5。
+ * 能解碼不代表符合規格（只有 13 mm 高的也解得出來），所以另外量。
+ */
+describe('零售條碼（EAN-13、EAN-8）的標準尺寸與數字', () => {
+  const X = 0.33
+  const cases = [
+    { sym: 'ean13', value: '4710088331237', barMm: 22.85, quiet: [11, 7], guards: [[0, 3], [45, 50], [92, 95]] },
+    { sym: 'ean8', value: '55123457', barMm: 18.23, quiet: [7, 7], guards: [[0, 3], [31, 36], [64, 67]] },
+  ] as const
+  for (const { sym, value, barMm, quiet, guards } of cases) {
+    it(`${sym}：條高至少 ${barMm} mm，只有護線往下延伸 5 個模組，左右靜區量得到`, () => {
+      const g = barcodeGeometry(encodeBarcode(sym, value), { moduleWidth: 1 })
+      const heights = [...new Set(g.bars.map(b => b.h))].sort((a, b) => a - b)
+      expect(heights).toHaveLength(2)
+      expect(heights[0]! * X).toBeGreaterThanOrEqual(barMm)
+      expect(heights[0]! * X).toBeLessThan(barMm + X)
+      expect(heights[1]! - heights[0]!).toBe(5)
+      const left = g.bars[0]!.x
+      for (const b of g.bars) {
+        const guard = guards.some(([from, to]) => b.x - left >= from && b.x - left + b.w <= to)
+        expect(b.h, `第 ${b.x - left} 個模組`).toBe(heights[guard ? 1 : 0])
+      }
+      const last = g.bars.at(-1)!
+      expect([left, g.width - last.x - last.w]).toEqual(quiet)
+    })
+    it(`${sym}：每一位數字都在，離條至少半個模組，不碰到護線、也不超出圖外`, () => {
+      const g = barcodeGeometry(encodeBarcode(sym, value), { moduleWidth: 1 })
+      expect(g.texts.map(t => t.s).join('')).toBe(value)
+      const low = Math.min(...g.bars.map(b => b.h))
+      for (const t of g.texts) {
+        const [l, r] = [t.x - t.size * 0.301, t.x + t.size * 0.301]
+        expect(l).toBeGreaterThanOrEqual(0)
+        expect(r).toBeLessThanOrEqual(g.width)
+        expect(t.y).toBeLessThanOrEqual(g.height)
+        // 字寬固定，換了字型也不會變寬
+        expect(t.width! / t.size).toBeCloseTo(0.6, 2)
+        // 等寬字型的數字高度約是字級的 0.75 倍
+        const top = t.y - t.size * 0.75
+        for (const b of g.bars) if (b.x < r && b.x + b.w > l) { expect(b.h).toBe(low); expect(top - b.h).toBeGreaterThanOrEqual(0.5) }
+      }
+    })
+  }
+  it('標籤紙自己排數字（showText: false）：護線不往下延伸', () => {
+    const g = barcodeGeometry(encodeBarcode('ean13', '4710088331237'), { showText: false })
+    expect(g.texts).toEqual([])
+    expect(new Set(g.bars.map(b => b.h)).size).toBe(1)
+  })
+  it('其他三種照舊：條高 40 個模組，號碼一整串置中', () => {
+    for (const [s, v] of [['code128', 'ABC'], ['code39', 'ABC'], ['itf14', '15400141288763']] as const) {
+      const g = barcodeGeometry(encodeBarcode(s, v))
+      expect(new Set(g.bars.map(b => b.h))).toEqual(new Set([80]))
+      expect(g.texts).toEqual([{ s: v, x: g.width / 2, y: g.height - 4, size: 16 }])
+    }
+  })
+})
+
 describe('列印實體尺寸（PNG 無法帶 DPI metadata，靠 SVG 的 mm 尺寸補）', () => {
   it('EAN-13 標稱總寬 37.29mm（113 模組 × 0.330mm，與 GS1 一致）', () => {
     const pat = encodeBarcode('ean13', '5449000000996')
@@ -205,7 +265,7 @@ describe('列印實體尺寸（PNG 無法帶 DPI metadata，靠 SVG 的 mm 尺�
     const pat = encodeBarcode('ean13', '5449000000996')
     const svg = barcodeToSvg(pat, { moduleWidth: 2, height: 80, physicalUnits: true })
     expect(svg).toContain('width="37.29mm"')
-    expect(svg).toContain('viewBox="0 0 226 102"')
+    expect(svg).toContain('viewBox="0 0 226 96"')
     // 根元素用 mm；內部白底板仍用 viewBox 單位，所以只斷言根元素那一段
     expect(svg.slice(0, svg.indexOf('>'))).not.toContain('width="226"')
   })

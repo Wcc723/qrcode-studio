@@ -25,10 +25,13 @@ import type { Rect } from './labelLayout'
 
 export interface Size { w: number; h: number }
 
-/** 碼本身：QR Code 給模組數（含四周留白），一維條碼給總寬的模組數（含靜區與外框）與下方的號碼 */
+/**
+ * 碼本身：QR Code 給模組數（含四周留白），一維條碼給總寬的模組數（含靜區與外框）與下方的號碼。
+ * barModules 是標準的條高（模組數），EAN 才有：窄條縮放多少，條高就跟著縮放多少。
+ */
 export type CellCode =
   | { kind: 'qr'; modules: number }
-  | { kind: 'barcode'; symbology: BarcodeSymbology; modules: number; hri: string }
+  | { kind: 'barcode'; symbology: BarcodeSymbology; modules: number; hri: string; barModules?: number }
 
 export interface TextStyle {
   /** CSS font-family 堆疊 */
@@ -205,7 +208,7 @@ export function layoutQrCell(box: Size, modules: number, texts: readonly string[
 /* ---------- 一維條碼 ---------- */
 
 /**
- * 一維條碼加字：條碼的窄條寬度 = 可用寬度 ÷ 總模組數（不超過上限），條高用剩下的高度（不超過寬度的六成）。
+ * 一維條碼加字：條碼的窄條寬度 = 可用寬度 ÷ 總模組數（不超過上限），條高用剩下的高度（EAN 不超過標準的條高，其他不超過寬度的六成）。
  * 條高不夠時先把使用者的字縮到最小字級再算一次。
  */
 export function layoutBarcodeCell(
@@ -221,7 +224,7 @@ export function layoutBarcodeCell(
   const attempt = (maxPt: number) => {
     const fitted = fitLines(texts, box.w, maxPt, style, measure)
     const fixed = lineHeightMm(hri.pt) + CONTENT_GAP_MM + (n ? CONTENT_GAP_MM + sum(fitted.map(f => lineHeightMm(f.pt))) : 0)
-    return { fitted, fixed, barH: Math.min(box.h - fixed, symbolW * BARCODE_MAX_HEIGHT_RATIO) }
+    return { fitted, fixed, barH: Math.min(box.h - fixed, code.barModules ? code.barModules * x : symbolW * BARCODE_MAX_HEIGHT_RATIO) }
   }
   let a = attempt(n ? mmToPt((box.h * STACK_TEXT_MAX_SHARE) / n / LINE_HEIGHT) : 0)
   if (a.barH < BARCODE_MIN_BAR_HEIGHT_MM && n) a = attempt(MIN_LABEL_FONT_PT)
@@ -273,6 +276,12 @@ export function qrLabelModules(m: QrMatrix): number {
 /** 一維條碼含靜區與外框的總寬（模組數） */
 export function barcodeLabelModules(p: BarcodePattern): number {
   return barcodeGeometry(p, { moduleWidth: 1, height: 1, showText: false }).width
+}
+
+/** 排標籤用的一維條碼 */
+export function barcodeCellCode(p: BarcodePattern): Extract<CellCode, { kind: 'barcode' }> {
+  const code = { kind: 'barcode' as const, symbology: p.symbology, modules: barcodeLabelModules(p), hri: p.text }
+  return p.symbology === 'ean13' || p.symbology === 'ean8' ? { ...code, barModules: p.barHeight } : code
 }
 
 const rectPath = (rects: BarcodeRect[]) => rects.map(r => `M${r.x} ${r.y}h${r.w}v${r.h}h-${r.w}z`).join('')

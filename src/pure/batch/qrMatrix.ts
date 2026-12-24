@@ -82,5 +82,5 @@ export function qrRasterPlan(m: QrMatrix, sizePx: number): RasterPlan | null {
     w: len * g.moduleSize,
     h: g.moduleSize,
   }))
-  return { width: sizePx, height: sizePx, rects, text: null }
+  return { width: sizePx, height: sizePx, rects, texts: [] }
 }

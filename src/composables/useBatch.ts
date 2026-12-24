@@ -174,7 +174,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
         return
       }
       try {
-        const g = barcodeGeometry(encodeBarcode(symbology.value, r.normalized), { moduleWidth: 2, height: 80, fontSize: 16 })
+        const g = barcodeGeometry(encodeBarcode(symbology.value, r.normalized))
         tiles.push({ ...base, kind: 'barcode', g })
       } catch { /* 檢查過的列不會走到這裡；真的發生就不畫，也不要畫出壞圖 */ }
     })

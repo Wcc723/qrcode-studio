@@ -7,10 +7,11 @@ import { LABEL_SHEETS, sheetById, sheetCells } from './labelSheets'
 import { cellRect, contentBox } from './labelLayout'
 import { estimateMeasure, emWidth, printFont } from './printFonts'
 import {
-  barcodeLabelModules, barcodeLabelSvg, fitLine, isBlocking, layoutCell, lineHeightMm, prefersSide, qrLabelModules, qrLabelSvg,
+  barcodeCellCode, barcodeLabelModules, barcodeLabelSvg, fitLine, isBlocking, layoutCell, lineHeightMm, prefersSide, qrLabelModules, qrLabelSvg,
   type CellCode, type CellLayout, type TextStyle,
 } from './labelContent'
 import { encodeBarcode } from '../encodeBarcode'
+import type { BarcodeSymbology } from '../validateBarcode'
 import { makeQrMatrix } from './qrMatrix'
 
 const family = printFont('jhenghei').stack
@@ -18,8 +19,7 @@ const style: TextStyle = { family, firstWeight: 700, weight: 400 }
 const measure = estimateMeasure
 
 const qr = (text: string): CellCode => ({ kind: 'qr', modules: qrLabelModules(makeQrMatrix(text, 'M')!) })
-const bar = (sym: 'ean13' | 'code128' | 'code39' | 'itf14' | 'ean8', value: string): CellCode =>
-  ({ kind: 'barcode', symbology: sym, modules: barcodeLabelModules(encodeBarcode(sym, value)), hri: value })
+const bar = (sym: BarcodeSymbology, value: string): CellCode => barcodeCellCode(encodeBarcode(sym, value))
 
 const boxOf = (sheetId: string, index = 4) => contentBox(cellRect(sheetById[sheetId]!, index), true).box
 
@@ -138,13 +138,29 @@ describe('QR Code 加字', () => {
 })
 
 describe('一維條碼的最小尺寸', () => {
-  it('EAN-13 在 70 mm 寬的格子裡：窄條至少 80%（0.264 mm），條高不超過寬度的六成，下面一行號碼', () => {
+  it('EAN：格子夠高時條高就是標準高度，寬度剛好放得下標準尺寸時也一樣；窄條縮小多少條高就縮小多少', () => {
+    // 標準條高：GS1 General Specifications Release 26.0 5.2.3.2
+    for (const [sym, value, standard] of [['ean13', '4710088331236', 22.85], ['ean8', '55123457', 18.23]] as const) {
+      const code = bar(sym, value) as Extract<CellCode, { kind: 'barcode' }>
+      for (const x of [0.264, 0.3, 0.33]) {
+        const l = layoutCell({ w: code.modules * x, h: 60 }, code, [], style, measure)
+        expect(l.moduleMm, sym).toBeCloseTo(x, 3)
+        expect(l.code!.h, `${sym} ${x}`).toBeGreaterThanOrEqual((standard * x) / 0.33)
+        expect(l.code!.h, `${sym} ${x}`).toBeLessThan((standard * x) / 0.33 + x)
+      }
+    }
+  })
+  it('其他條碼沒有標準高度，條高不超過寬度的六成', () => {
+    const l = layoutCell({ w: 60, h: 60 }, bar('code128', 'ABC-123'), [], style, measure)
+    expect(l.code!.h).toBeCloseTo(l.code!.w * BARCODE_MAX_HEIGHT_RATIO, 2)
+  })
+  it('EAN-13 在 70 mm 寬的格子裡：窄條至少 80%（0.264 mm），條高不超過標準的比例，下面一行號碼', () => {
     const box = boxOf('herwood-L3270', 4)
     const l = layoutCell(box, bar('ean13', '4710088331237'), [], style, measure)
     expect(l.issue).toBeNull()
     expect(l.moduleMm).toBeGreaterThanOrEqual(BARCODE_MIN_X_MM.ean13)
     expect(l.moduleMm).toBeLessThanOrEqual(0.66)
-    expect(l.code!.h).toBeLessThanOrEqual(l.code!.w * BARCODE_MAX_HEIGHT_RATIO + 1e-6)
+    expect(l.code!.h).toBeLessThanOrEqual(l.moduleMm! * 70 + 1e-3)
     expect(l.lines).toHaveLength(1)
     expect(l.lines[0]).toMatchObject({ text: '4710088331237', hri: true, align: 'center' })
     expectInside(l, box)

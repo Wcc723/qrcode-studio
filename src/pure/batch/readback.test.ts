@@ -119,6 +119,23 @@ describe('批次產物回讀：每種碼制的 SVG 與 PNG 都讀得回原本的
     }, 30_000)
   }
 
+  it.each([['ean13', 12], ['ean8', 7]] as const)('%s 隨機 200 組：PNG 與 SVG 都讀得回來，號碼一字不差', async (symbology, digits) => {
+    // 固定種子的亂數，失敗時重跑得到同一批號碼
+    let seed = 20261224
+    const next = () => (seed = (seed * 48271) % 2147483647)
+    const lines = Array.from({ length: 200 }, () => Array.from({ length: digits }, () => next() % 10).join(''))
+    const settings: ArtifactSettings = { symbology, ec: 'M', qrSize: 600, barcodeScale: 2 }
+    const ready = checkRows(rowsFromLines(lines.join('\n')), { symbology, ec: 'M', template: '' }).filter((r): r is ReadyRow => r.ok)
+    expect(ready).toHaveLength(200)
+    const files = zipOfSvgs(ready, settings)
+    for (const [i, r] of ready.entries()) {
+      expect(r.normalized.slice(0, digits)).toBe(lines[i])
+      const want = { format: symbology, text: r.normalized }
+      expect(await readOne(rasterize(artifactPlan(r.normalized, settings)!))).toMatchObject(want)
+      expect(await readOne(await svgPixels(files[i]!.data, 200))).toMatchObject(want)
+    }
+  }, 120_000)
+
   it('網址範本代入後的網址解得回轉碼後的樣子', () => {
     const rows = checkRows(rowsFromLines('財產 筆電/03'), { symbology: 'qr', ec: 'M', template: 'https://example.com/asset/{編號}' })
     expect(rows[0]!.ok && rows[0]!.normalized).toBe('https://example.com/asset/%E8%B2%A1%E7%94%A2%20%E7%AD%86%E9%9B%BB%2F03')

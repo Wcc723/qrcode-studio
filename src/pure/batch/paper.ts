@@ -111,7 +111,7 @@ export const BARCODE_MAX_X_MM: Record<BarcodeSymbology, number> = {
 }
 /** 條高的下限：太矮的條碼掃描時要對得很準 */
 export const BARCODE_MIN_BAR_HEIGHT_MM = 5
-/** 條高最多是條碼寬度的幾成（EAN-13 標準尺寸的條高約是寬度的六成） */
+/** 條高最多是條碼寬度的幾成；EAN 照標準的條高（labelContent.ts），不看這個 */
 export const BARCODE_MAX_HEIGHT_RATIO = 0.6
 
 /** QR Code 每個小方塊（模組）的寬度：低於下限擋下，低於建議值提醒手機要靠近 */

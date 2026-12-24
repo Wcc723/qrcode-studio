@@ -31,8 +31,8 @@ const t = batchCopy[useLocale().value].download
           role="img" :aria-label="t.previewBarcode(tile.line)">
           <path fill="#000" :d="rectsPath([...tile.g.bearer, ...tile.g.bars])" />
           <text
-            v-if="tile.g.text" :x="tile.g.text.x" :y="tile.g.text.y" text-anchor="middle" font-family="monospace"
-            :font-size="tile.g.text.size" fill="#000">{{ tile.g.text.s }}</text>
+            v-for="(d, i) in tile.g.texts" :key="i" :x="d.x" :y="d.y" text-anchor="middle" font-family="monospace"
+            :font-size="d.size" fill="#000">{{ d.s }}</text>
         </svg>
         <p class="text-[11px] leading-tight text-muted font-700 mt-1 truncate" :title="tile.name" data-test="batch-preview-name">{{ tile.name }}</p>
       </li>

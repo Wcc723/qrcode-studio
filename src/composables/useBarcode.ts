@@ -47,14 +47,12 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
 
   const previewSvg = computed(() => {
     if (!pattern.value) return ''
-    return barcodeToSvg(pattern.value, {
-      moduleWidth: 2, height: 80, fontSize: 16, responsive: true,
-    })
+    return barcodeToSvg(pattern.value, { responsive: true })
   })
 
   const printInfo = computed(() => {
     if (!pattern.value) return null
-    const g = barcodeGeometry(pattern.value, { moduleWidth: 2, height: 80, fontSize: 16 })
+    const g = barcodeGeometry(pattern.value)
     return { widthMm: g.widthMm, heightMm: g.heightMm, xMm: pattern.value.xDimensionMm }
   })
 
