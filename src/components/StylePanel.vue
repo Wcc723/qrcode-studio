@@ -3,6 +3,7 @@ import { computed, ref, useId } from 'vue'
 import type { QrStyleOptions, ErrorCorrectionLevel } from '@/types'
 import HelpTip from './HelpTip.vue'
 import { useUiCopy } from '@/locales/ui'
+import { colorIssue } from '@/pure/qrColors'
 
 const props = defineProps<{ modelValue: QrStyleOptions }>()
 const emit = defineEmits<{ 'update:modelValue': [QrStyleOptions] }>()
@@ -22,6 +23,7 @@ const transparent = computed({
 // hydrate 不會改 <select> 的 value 與勾選框的 checked：SSR 輸出的 <select value="M"> 瀏覽器不認，
 // 畫面會停在第一個選項 L；Firefox 重新整理時還會把上一次的勾選還原回來，跟狀態對不上。
 // v-model 的 SSR 輸出會在選中的 <option> 加 selected，hydrate 完也會把畫面對回狀態（src/hydration.test.ts）。
+const issue = computed(() => colorIssue(props.modelValue))
 const useGradient = computed({
   get: () => props.modelValue.useGradient,
   set: (v: boolean) => patch({ useGradient: v }),
@@ -100,6 +102,10 @@ const ecLabel = t.ecLabel
       {{ t.gradient }}
       <input v-if="modelValue.useGradient" type="color" :aria-label="t.gradientColor" class="w-11 h-11 rounded-[10px] border border-line-strong cursor-pointer p-0 bg-white" :value="modelValue.gradientColor" @input="patch({ gradientColor: ($event.target as HTMLInputElement).value })" />
     </label>
+    <!-- 只提醒、不擋下載；放在漸層下面，方塊、背景、漸層三個顏色都算在內 -->
+    <div role="status" class="!mt-2">
+      <p v-if="issue" :data-test="`color-${issue}`" class="text-sm text-ink font-600"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.colorIssue[issue] }}</p>
+    </div>
 
     <div>
       <HelpTip :name="t.logoName" :id="`${uid}-logo-help`">

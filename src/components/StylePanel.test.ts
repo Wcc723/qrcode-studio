@@ -18,6 +18,31 @@ describe('StylePanel', () => {
   })
 })
 
+describe('顏色掃不到的提醒', () => {
+  const panel = (style: Partial<QrStyleOptions>) => mount(StylePanel, { props: { modelValue: { ...defaultStyle, ...style } } })
+  it('太淡、反白各有一句，改回來就收掉；提醒放在一直都在的狀態區裡，報讀器才念得到', async () => {
+    const w = panel({})
+    const status = () => w.get('[role="status"]')
+    const region = status().element
+    const pick = async (style: Partial<QrStyleOptions>) => {
+      await w.setProps({ modelValue: { ...defaultStyle, ...style } })
+      expect(status().element).toBe(region)
+    }
+    expect(status().text()).toBe('')
+    await pick({ dotColor: '#ffff00' })
+    const said = status().get('[data-test="color-faint"]')
+    expect(said.text()).toContain('把方塊調深')
+    // 拖色盤時還是同一種提醒：那句話不重建，報讀器不會一直重念
+    await pick({ dotColor: '#d0d0d0' })
+    expect(status().get('[data-test="color-faint"]').element).toBe(said.element)
+    await pick({ dotColor: '#ffffff', bgColor: '#000000' })
+    expect(status().get('[data-test="color-inverted"]').text()).toContain('改成深色方塊')
+    expect(status().findAll('p')).toHaveLength(1)
+    await pick({})
+    expect(status().text()).toBe('')
+  })
+})
+
 describe('LOGO', () => {
   /** happy-dom 不會真的載入圖片：由測試決定每張圖打不打得開、什麼時候有結果 */
   let images: { src: string; ok: () => void; bad: () => void }[] = []
