@@ -273,9 +273,10 @@ describe('零售條碼（EAN-13、EAN-8、UPC-A）的標準尺寸與數字', () 
     expect(g.texts).toEqual([])
     expect(new Set(g.bars.map(b => b.h)).size).toBe(1)
   })
-  it('頁面上的預覽：EAN、UPC 有高度上限，其他三種照舊填滿容器', () => {
-    expect(barcodeToSvg(encodeBarcode('ean8', '55123457'), { responsive: true })).toContain('max-width:min(324px,38vh);')
-    expect(barcodeToSvg(encodeBarcode('upca', '614141123452'), { responsive: true })).toContain('max-width:min(')
+  it('頁面上的預覽：EAN、UPC 最高佔畫面三成，但不小於原圖一倍；其他三種照舊填滿容器', () => {
+    expect(barcodeToSvg(encodeBarcode('ean13', '4710088331236'), { responsive: true })).toContain('max-width:clamp(226px,43vh,452px);')
+    expect(barcodeToSvg(encodeBarcode('ean8', '55123457'), { responsive: true })).toContain('max-width:clamp(162px,38vh,324px);')
+    expect(barcodeToSvg(encodeBarcode('upca', '614141123452'), { responsive: true })).toContain('max-width:clamp(226px,43vh,452px);')
     expect(barcodeToSvg(encodeBarcode('code128', 'ABC'), { responsive: true })).toContain('style="width:100%;height:auto;display:block"')
   })
   it('其他三種照舊：條高 40 個模組，號碼一整串置中', () => {

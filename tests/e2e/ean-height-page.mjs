@@ -7,7 +7,7 @@
  *
  * - 用 `vite preview` 開建置好的 dist（預設 port 4612，--strictPort），跑完關掉。
  * - Chrome 與 WebKit、手機（390 × 664、觸控）與電腦（1280 × 800）四種組合同時跑，把主要操作從頭走到尾：
- *   條碼產生器輸入號碼、下載 PNG 與 SVG；批次貼上、下載 ZIP、印成標籤紙；再把下載的圖丟回掃描器。
+ *   條碼產生器輸入號碼、手機橫放（568 × 320）看預覽、下載 PNG 與 SVG；批次貼上、下載 ZIP、印成標籤紙；再把下載的圖丟回掃描器。
  * - 下載的每一張圖都用自架的 zxing-wasm 讀回來，號碼要一字不差；SVG 照檔案寫的毫米、PNG 照寬度的比例量條高與護線。
  * - GA 與廣告的請求一律擋掉；不准有 POST、不准把號碼放進網址；console 不准有錯誤。
  *
@@ -171,6 +171,17 @@ async function run(browser, engine, device) {
     await page.waitForTimeout(200) // 類型按鈕的顏色有 150 ms 的漸變
     check(`${tag} ${sym.id}：選類型、輸入與條碼在同一個畫面裡`, (await inView('bc-value')) && (await inView('bc-svg')))
     await shot(`barcode-${sym.id}`)
+    // 手機橫放時畫面很矮：預覽不小於原圖一倍，數字看得清楚，整張還在同一個畫面裡
+    await page.setViewportSize({ width: 568, height: 320 })
+    await $('bc-svg').evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80))
+    await page.waitForTimeout(200)
+    const flat = await $('bc-svg').locator('svg').evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return { w: Math.round(r.width), h: Math.round(r.height), natural: el.viewBox.baseVal.width, digit: Math.round((16 * r.width) / el.viewBox.baseVal.width) }
+    })
+    check(`${tag} ${sym.id}：手機橫放時預覽不小於原圖一倍，數字至少 16 px`, flat.w >= flat.natural && flat.digit >= 16 && flat.h <= 200 && (await noSideScroll()), JSON.stringify(flat))
+    await shot(`barcode-flat-${sym.id}`)
+    await page.setViewportSize(device.viewport)
     const svg = await save($('dl-svg'))
     const source = svg.data.toString()
     const bars = barHeights(source)
