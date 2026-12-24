@@ -96,10 +96,15 @@ function loadLib(): Promise<QrLib> {
  * @param active false 時不畫（手機預覽列收起來的時候），變動先記著，再變回 true 時補畫一次。
  *   縮圖在打字時（鍵盤開著、預覽列收著）不跟著每個字重畫，輸入才不會卡。
  *
+ * 每次有變動都建一個新的 qr-code-styling，不用它的 update()：
+ * - update() 把新設定併進舊設定，沒寫的欄位留著舊值，取消漸層、移除 LOGO 之後畫面與下載的圖都還是舊的。
+ * - 畫圖是非同步的，畫完才去讀物件上「目前的」畫布：慢的舊圖（要等 LOGO 載入）會畫到新的那塊上，下載也可能拿到畫一半的。
+ *   各建各的，每一輪只碰得到自己的畫布；下載與複製拿到哪個物件，就等那一個畫完。
+ *
  * 三件事改錯都不會有錯誤訊息，只會讓畫面空白：
  * - qr-code-styling 的建構子會馬上畫一次，內容超過容量就丟例外。所以超過容量時不建，等內容變短再建；
  *   套件自己丟的例外也當成超過容量，下次輸入再試。
- * - 套件只會往最後 append 的那個元素畫。容器元素換掉（v-if 重建）時要把圖搬過去，否則新容器一直是空的；
+ * - 圖要自己放進容器。容器元素換掉（v-if 重建）時要把圖搬過去，否則新容器一直是空的；
  *   元件那邊也盡量讓容器一直留著（錯誤用 v-show 或另一個元素蓋上去）。
  * - 複製見 copyImage：剪貼簿要在點擊的同一個同步流程裡寫入。
  */
@@ -142,11 +147,10 @@ export function useQrCode(
     error.value = null
     if (!Ctor || !mounted) return
     try {
-      if (instance) {
-        instance.update(options())
-      } else {
-        instance = new Ctor(options())
-        if (container.value) instance.append(container.value)
+      instance = new Ctor(options())
+      if (container.value) {
+        container.value.replaceChildren()
+        instance.append(container.value)
       }
     } catch {
       // 容量檢查之外，套件只會因為塞不下而丟例外（code length overflow）

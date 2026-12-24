@@ -46,6 +46,7 @@ const styleCopyEn: StyleCopy = {
   logoHelp: 'Your logo is read in your browser and never uploaded. Adding one switches error correction to the highest level (H) automatically. The logo sits in the center and covers at most about 9% of the squares, so the code still scans normally.',
   logoHelp2: { before: 'A PNG with a transparent background and a simple shape works best. Scan it with your phone before you print a batch.', after: '' },
   removeLogo: 'Remove logo',
+  logoUnreadable: 'This image could not be opened, so it was not added. Please use a PNG or JPG.',
   ecName: 'error correction',
   ec: 'Error correction',
   ecHelp: 'How much of the code can be dirty, worn or covered by a logo and still scan: about 7%, 15%, 25% and 30% for L, M, Q and H. Higher levels add more, smaller squares. M suits most uses, Q is better for stickers and anything outdoors, and adding a logo switches to H for you.',
