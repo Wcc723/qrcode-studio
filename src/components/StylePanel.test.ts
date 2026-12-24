@@ -18,6 +18,22 @@ describe('StylePanel', () => {
   })
 })
 
+describe('顏色掃不到的提醒', () => {
+  const panel = (style: Partial<QrStyleOptions>) => mount(StylePanel, { props: { modelValue: { ...defaultStyle, ...style } } })
+  it('太淡、反白各有一句，改回來就收掉；提醒放在一直都在的狀態區裡，報讀器才念得到', async () => {
+    const w = panel({})
+    const status = w.get('[role="status"]')
+    expect(status.text()).toBe('')
+    await w.setProps({ modelValue: { ...defaultStyle, dotColor: '#ffff00' } })
+    expect(status.get('[data-test="color-faint"]').text()).toContain('把方塊調深')
+    await w.setProps({ modelValue: { ...defaultStyle, dotColor: '#ffffff', bgColor: '#000000' } })
+    expect(status.get('[data-test="color-inverted"]').text()).toContain('改成深色方塊')
+    expect(status.findAll('p')).toHaveLength(1)
+    await w.setProps({ modelValue: { ...defaultStyle } })
+    expect(status.text()).toBe('')
+  })
+})
+
 describe('LOGO', () => {
   /** happy-dom 不會真的載入圖片：由測試決定每張圖打不打得開、什麼時候有結果 */
   let images: { src: string; ok: () => void; bad: () => void }[] = []

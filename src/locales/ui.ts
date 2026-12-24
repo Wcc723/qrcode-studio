@@ -91,6 +91,8 @@ export interface StyleCopy {
   bgColor: string
   transparent: string
   transparentNote: string
+  /** 顏色掃不到時的提醒（src/pure/qrColors.ts） */
+  colorIssue: Record<'inverted' | 'faint', string>
   gradient: string
   gradientColor: string
   logoName: string
@@ -118,6 +120,10 @@ export const styleCopy: StyleCopy = {
   bgColor: '背景顏色',
   transparent: '透明背景',
   transparentNote: 'JPG 不支援透明，下載 JPG 時會改用白色背景；要透明背景請下載 PNG 或 SVG。透明的 PNG、SVG 連四周留白也是透明的，請放在白色或淺色的素面上。',
+  colorIssue: {
+    faint: '方塊和背景的明暗太接近，手機可能掃不到。請把方塊調深，或把背景調淺。',
+    inverted: '方塊比背景淺，很多掃描器讀不出來。請改成深色方塊、淺色背景。',
+  },
   gradient: '使用漸層',
   gradientColor: '漸層的第二個顏色',
   logoName: '加入 LOGO',
