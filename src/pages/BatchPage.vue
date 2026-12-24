@@ -107,7 +107,7 @@ function onLabelToggle(event: Event) {
 
       <h3 class="text-xl font-700 text-ink mt-6">Google 表單預填：每張 QR Code 自動帶入編號</h3>
       <ol class="list-decimal pl-5 mt-3 space-y-1">
-        <li>在 Google 表單的選單點「取得預先填入的連結」，在編號那一題填一個示範值（例如 TEST），取得連結並複製。</li>
+        <li>在 Google 表單右上角的「更多」選單點「預先填寫表單」，在編號那一題填一個示範值（例如 TEST），按「取得連結」並複製。</li>
         <li>把連結貼進「內容範本」，把網址最後的 TEST 換成 <code>{編號}</code>，例如 <code>…&amp;entry.123456789={編號}</code>。</li>
         <li>貼上編號清單或設定連號。每一張 QR Code 掃開，都是已經填好自己編號的表單。</li>
       </ol>
