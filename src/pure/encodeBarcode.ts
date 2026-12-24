@@ -191,7 +191,7 @@ const X_DIMENSION_MM: Record<BarcodeSymbology, number> = {
 /**
  * 條高（模組數）。EAN-13 的標準是 22.85mm，EAN-8 是 18.23mm（GS1 General Specifications Release 26.0
  * 5.2.3.2，2026-12-24 查核），除以 0.33mm 後進位成整數，PNG 才對得到像素。收銀機的掃描線從各個方向掃過去，
- * 條太矮就要把商品轉到對的角度。其他三種沒有規定要多高，維持 40。
+ * 條太矮就要把商品轉到對的角度。其他三種沿用原本的 40。
  */
 const BAR_HEIGHT: Record<BarcodeSymbology, number> = {
   ean13: 70, ean8: 56, code128: 40, code39: 40, itf14: 40,
@@ -236,8 +236,8 @@ export interface BarcodeSvgOptions {
    */
   physicalUnits?: boolean
   /**
-   * true 時在根元素加 inline style 讓它填滿容器，最多放大兩倍、最高佔畫面的三成
-   * （不設上限的話，商品條碼會高到底下的數字跑出畫面）。刻意用 inline style 而不是 class：
+   * true 時在根元素加 inline style 讓它填滿容器；EAN 最多放大兩倍、最高佔畫面的三成
+   * （不設上限的話會高到底下的數字跑出畫面）。刻意用 inline style 而不是 class：
    * 本專案的 UnoCSS 沒有掛 transformerVariantGroup，class 的產生與否有陷阱，
    * inline style 不依賴任何抽取器。
    */
@@ -330,7 +330,8 @@ export function barcodeToSvg(p: BarcodePattern, o: BarcodeSvgOptions = {}): stri
   const sizeAttrs = physicalUnits
     ? `width="${g.widthMm}mm" height="${g.heightMm}mm"`
     : `width="${g.width}" height="${g.height}"`
-  const styleAttr = responsive ? ` style="width:100%;max-width:min(${g.width * 2}px,${Math.round((g.width / g.height) * 30)}vh);height:auto;display:block;margin:auto"` : ''
+  const cap = RETAIL_HRI[p.symbology] ? `max-width:min(${g.width * 2}px,${Math.round((g.width / g.height) * 30)}vh);margin:auto;` : ''
+  const styleAttr = responsive ? ` style="width:100%;${cap}height:auto;display:block"` : ''
 
   const rect = (r: BarcodeRect) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`
   const label = g.texts.map(t =>

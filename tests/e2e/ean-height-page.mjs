@@ -83,6 +83,26 @@ function barHeights(svg) {
   return [...new Set(all)].sort((a, b) => a - b).map((h) => (h * w) / vw)
 }
 
+/**
+ * 底下的數字真的畫出來了，不是只有條碼讀得回來：每一位在自己那組直條下面都有墨，
+ * 離直條至少半格、離護線兩側留空，也不碰到圖的左右與下緣。回傳哪裡不對，空字串是都對。
+ */
+async function digitsProblem(file, sym, density) {
+  const { data, info } = await pixelsOf(file, density)
+  const px = info.width / sym.modules
+  const ink = (m0, m1, y0, y1) => {
+    for (let y = Math.max(0, Math.round(y0)); y < Math.min(info.height, y1); y++) for (let x = Math.max(0, Math.ceil(m0 * px)); x < Math.min(info.width, m1 * px); x++) if (data[(y * info.width + x) * 4] < 128) return true
+    return false
+  }
+  const from = Math.ceil(sym.barMm / 0.33) * px + 1
+  const out = []
+  sym.digits.forEach((at, i) => { if (!ink(sym.quiet + at - 2.5, sym.quiet + at + 2.5, from, info.height)) out.push(`第 ${i + 1} 位沒有畫出來`) })
+  for (const [a, b] of sym.groups) if (ink(sym.quiet + a + 0.3, sym.quiet + b - 0.3, from, from + px / 2 - 1)) out.push('數字離直條不到半格')
+  for (const [a, b] of sym.groups) for (const m of [a, b - 0.25]) if (ink(sym.quiet + m + 0.05, sym.quiet + m + 0.2, from, info.height)) out.push('數字碰到護線')
+  if (ink(0, 0.3, 0, info.height) || ink(sym.modules - 0.3, sym.modules, 0, info.height) || ink(0, sym.modules, info.height - px * 0.3, info.height)) out.push('數字碰到圖的邊')
+  return out.join('、')
+}
+
 /** 批次的 ZIP 是不壓縮的（STORE），照檔頭一個一個切出來 */
 function unzip(buf) {
   const files = []
@@ -96,10 +116,11 @@ function unzip(buf) {
   return files
 }
 
-/** 標準條高與總寬：GS1 General Specifications Release 26.0 5.2.3（2026-12-24 查核）；quiet 是左邊留白幾格 */
+/** 標準條高與總寬：GS1 General Specifications Release 26.0 5.2.3（2026-12-24 查核）；quiet 是左邊留白幾格，digits 是每一位數字的中心 */
+const cells = (start, count) => Array.from({ length: count }, (_, i) => start + i * 7 + 3.5)
 const SYMS = [
-  { id: 'ean13', typed: '471008833123', value: '4710088331236', list: ['4710088331236', '2000000000015'], barMm: 22.85, widthMm: 37.29, modules: 113, quiet: 11 },
-  { id: 'ean8', typed: '5512345', value: '55123457', list: ['55123457', '96385074'], barMm: 18.23, widthMm: 26.73, modules: 81, quiet: 7 },
+  { id: 'ean13', typed: '471008833123', value: '4710088331236', list: ['4710088331236', '2000000000015'], barMm: 22.85, widthMm: 37.29, modules: 113, quiet: 11, digits: [-7, ...cells(3, 6), ...cells(50, 6)], groups: [[3, 45], [50, 92]] },
+  { id: 'ean8', typed: '5512345', value: '55123457', list: ['55123457', '96385074'], barMm: 18.23, widthMm: 26.73, modules: 81, quiet: 7, digits: [...cells(3, 4), ...cells(36, 4)], groups: [[3, 31], [36, 64]] },
 ]
 /** 條高達到標準、多不到一格，護線再往下 5 格（1.65 mm） */
 const reaches = ([bar, guard], sym) => bar >= sym.barMm && bar < sym.barMm + 0.33 && Math.abs(guard - bar - 1.65) < 0.02
@@ -155,7 +176,11 @@ async function run(browser, engine, device) {
     const bars = barHeights(source)
     check(`${tag} ${sym.id}：下載的 SVG 讀得回來，寬 ${sym.widthMm} mm`, (await read(svg.data, 400)) === sym.value && source.includes(`width="${sym.widthMm}mm"`))
     check(`${tag} ${sym.id}：SVG 的條高達到標準 ${sym.barMm} mm，護線再長 5 格`, reaches(bars, sym) && bars.length === 2, bars.map((b) => b.toFixed(2)).join('、'))
+    const drawn = await digitsProblem(svg.data, sym, 400)
+    check(`${tag} ${sym.id}：SVG 的每一位數字都在自己的位置`, drawn === '', drawn)
     png = await save($('dl-png'))
+    const painted = await digitsProblem(png.data, sym)
+    check(`${tag} ${sym.id}：PNG 的每一位數字都在自己的位置`, painted === '', painted)
     const pngBars = await pngHeights(png.data, sym)
     check(`${tag} ${sym.id}：下載的 PNG 讀得回來，條高的比例也對`, (await read(png.data)) === sym.value && reaches(pngBars, sym), `${png.name} ${pngBars.map((b) => b.toFixed(2)).join('、')}`)
   }
@@ -171,6 +196,8 @@ async function run(browser, engine, device) {
     const files = unzip((await save($('batch-download'))).data)
     const got = await Promise.all(files.map((f) => read(f.data)))
     check(`${tag} ${sym.id}：ZIP 裡的 PNG 都讀得回來`, got.join() === sym.list.join(), files.map((f) => f.name).join('、'))
+    const wrong = (await Promise.all(files.map((f) => digitsProblem(f.data, sym)))).filter(Boolean)
+    check(`${tag} ${sym.id}：ZIP 裡的 PNG 每一位數字都在自己的位置`, wrong.length === 0, wrong[0])
     await press(page.locator('label', { has: page.locator('[data-test="batch-format-svg"]') }))
     const svgs = unzip((await save($('batch-download'))).data)
     const svgRead = await Promise.all(svgs.map((f) => read(f.data, 400)))
@@ -182,6 +209,20 @@ async function run(browser, engine, device) {
     await printButton.waitFor()
     await page.waitForTimeout(400)
     check(`${tag} ${sym.id}：可以印成標籤紙`, await printButton.isEnabled())
+    // 夠高的標籤（99 × 57 mm）：條高要到標準的比例；原本的 64 × 33.9 mm 放不下，會比較矮
+    await $('label-sheet-select').selectOption('herwood-L5799')
+    await page.waitForTimeout(300)
+    await page.setViewportSize({ width: 1280, height: 1200 })
+    await page.emulateMedia({ media: 'print' })
+    const tall = await page.locator('.label-print-area svg').first().evaluate((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height].map((n) => (n / 96) * 25.4) })
+    const tallRead = await read(await page.locator('.label-print-area svg').first().screenshot())
+    const want = (sym.barMm * tall[0]) / sym.widthMm
+    check(`${tag} ${sym.id}：夠高的標籤，條高到標準的比例`, tallRead === sym.list[0] && tall[1] >= want - 0.05 && tall[1] < want * 1.02, `${tall.map((n) => n.toFixed(2)).join(' × ')} mm，標準 ${want.toFixed(2)} mm`)
+    await shot(`labels-tall-${sym.id}`)
+    await page.emulateMedia({ media: null })
+    await page.setViewportSize(device.viewport)
+    await $('label-sheet-select').selectOption('herwood-L3464')
+    await page.waitForTimeout(300)
     // 切成列印的樣子：碼真的印得出來，拍下來讀得回同一個號碼
     await page.setViewportSize({ width: 1280, height: 1200 }) // 紙張比手機寬，太窄右邊那格會被切掉
     await page.emulateMedia({ media: 'print' })
