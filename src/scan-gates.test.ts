@@ -93,6 +93,23 @@ describe('圖片與解碼內容不得離開瀏覽器記憶體', () => {
   })
 })
 
+describe('掃到的內容不經由連結進到統計', () => {
+  it('main.ts 有裝上 private-links，掃描的檔案裡每個 <a> 都標 data-private-link', () => {
+    expect(readCode('src/main.ts')).toMatch(/if \(isClient\) installPrivateLinks\(\)/)
+    const links = SCAN_SOURCES.filter(f => f.startsWith('src/components/scan/')).flatMap(f => readCode(f).match(/<a\s[^>]*>/g) ?? [])
+    expect(links.length).toBeGreaterThan(0)
+    for (const link of links) {
+      expect(link).toMatch(/\sdata-private-link(?=[\s>])/)
+      // 事件到不了連結本身，掛了也不會動
+      expect(link).not.toMatch(/@click|v-on:/)
+    }
+  })
+
+  it('掃描的檔案不用程式開網址：window.open、location 都不經過上面那道', () => {
+    for (const file of SCAN_SOURCES) expect(readCode(file), file).not.toMatch(/window\.open|location\.(assign|replace|href\s*=)/)
+  })
+})
+
 describe('解碼器只從本站載入', () => {
   it('src 內沒有任何第三方 CDN 網址', () => {
     for (const file of allSrcFiles) {
