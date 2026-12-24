@@ -145,10 +145,13 @@ export function useBatch(locale: Locale = 'zh-TW') {
    * 不能拿去一般通路上架的開頭：EAN-13 的 20 到 29 是店內碼（store）；UPC-A 的 2（指定地區）、4 與六個 0（公司內）是限定流通的號碼（upca），
    * 掃描器常把它們寫成前面補 0 的 13 位，EAN-13 也要認（GS1 General Specifications Release 26.0 表 1-6，2026-12-24 查核）。
    */
-  const restricted = computed<'store' | 'upca' | null>(() => {
+  const restricted = computed(() => {
     const some = (re: RegExp) => ready.value.some(r => re.test(r.normalized))
-    if (symbology.value === 'ean13') return some(/^2/) ? 'store' : some(/^0(?:[24]|000000)/) ? 'upca' : null
-    return symbology.value === 'upca' && some(/^(?:[24]|000000)/) ? 'upca' : null
+    const ean = symbology.value === 'ean13'
+    return {
+      store: ean && some(/^2/),
+      upca: ean ? some(/^0(?:[24]|000000)/) : symbology.value === 'upca' && some(/^(?:[24]|000000)/),
+    }
   })
   /** Code 39 含 $ / + % 的筆數：仍是合法的 Code 39，但有些掃描器會讀成別的字，只提醒、不擋下載 */
   const code39ShiftCount = computed(() =>

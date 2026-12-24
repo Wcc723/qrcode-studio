@@ -149,12 +149,25 @@ describe('逐列檢查', () => {
   it('掃描器把 UPC-A 讀成前面補 0 的 13 位，貼進 EAN-13 時照樣提醒不能上架', async () => {
     const w = mount(BatchTool, opts)
     await w.find('[data-test="batch-sym-ean13"]').setValue(true)
-    for (const [value, warned] of [['020000000000', true], ['040000000000', true], ['000000012345', true], ['061414112345', false], ['003600029145', false]] as const) {
-      await paste(w, value)
-      expect($(w, 'batch-store-code').exists(), value).toBe(warned)
+    // 13 位是掃描器讀出來的樣子（帶檢查碼），12 位是還沒算檢查碼的
+    for (const [value, check, warned] of [['020000000000', '4', true], ['040000000000', '8', true], ['000000012345', '7', true], ['061414112345', '2', false], ['003600029145', '2', false]] as const) {
+      for (const [text, appended] of [[value + check, false], [value, true]] as const) {
+        await paste(w, text)
+        expect($(w, 'batch-appended').exists(), text).toBe(appended)
+        expect($(w, 'batch-store-code-upca').exists(), text).toBe(warned)
+        expect($(w, 'batch-store-code').exists(), text).toBe(false)
+      }
     }
-    await paste(w, '020000000000')
-    expect($(w, 'batch-store-code').text()).toContain('UPC-A')
+    await paste(w, '0200000000004')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
+  })
+
+  it('EAN-13 的清單裡店內碼和補了 0 的 UPC-A 都有時，兩種提醒都出現', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-ean13"]').setValue(true)
+    await paste(w, '2000000000015\n0200000000004')
+    expect($(w, 'batch-store-code').text()).not.toContain('UPC-A')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
   })
 
   it('UPC-A 的 2、4 與六個 0 開頭不能上架，也會提醒', async () => {
@@ -162,10 +175,10 @@ describe('逐列檢查', () => {
     await w.find('[data-test="batch-sym-upca"]').setValue(true)
     for (const [value, warned] of [['20000000000', true], ['40000000000', true], ['00000012345', true], ['61414112345', false], ['03600029145', false]] as const) {
       await paste(w, value)
-      expect($(w, 'batch-store-code').exists(), value).toBe(warned)
+      expect($(w, 'batch-store-code-upca').exists(), value).toBe(warned)
     }
     await paste(w, '20000000000')
-    expect($(w, 'batch-store-code').text()).toContain('UPC-A')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
   })
 
   it('店內碼提醒只在 EAN-13 是 2 開頭時出現', async () => {

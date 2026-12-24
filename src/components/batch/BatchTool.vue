@@ -342,8 +342,11 @@ async function startDownload() {
         <p v-if="hadCheckDigitCount" class="text-sm text-ink font-600 mt-1" data-test="batch-had-check-digit">
           <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ symbology === 'upca' ? t.check.maybeLostZero(hadCheckDigitCount) : t.check.maybeUpca(hadCheckDigitCount) }}
         </p>
-        <p v-if="restricted" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
-          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ restricted === 'upca' ? t.check.storeCodeUpca : t.check.storeCode }}
+        <p v-if="restricted.store" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
+          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCode }}
+        </p>
+        <p v-if="restricted.upca" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code-upca">
+          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCodeUpca }}
         </p>
         <!-- 合法的 Code 39，照樣產生；但讀回來可能變成別的字，整批印出去之前一定要知道 -->
         <p v-if="code39ShiftCount" class="text-sm text-ink font-600 mt-1" data-test="batch-code39-shift">

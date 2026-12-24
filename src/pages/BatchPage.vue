@@ -136,7 +136,7 @@ function onLabelToggle(event: Event) {
       </details>
 
       <h2 class="text-2xl font-800 text-ink mt-10">一維條碼還是 QR Code？</h2>
-      <p class="mt-3">要給掃描槍讀編號、跟收銀或庫存系統對接，用一維條碼：Code 128 最通用，零售商品用 EAN-13。要讓手機相機一掃就打開網頁、表單或說明頁，用 QR Code。兩種都要也可以，同一份清單先做一次 QR Code，再切到 Code 128 做一次。</p>
+      <p class="mt-3">要給掃描槍讀編號、跟收銀或庫存系統對接，用一維條碼：Code 128 最通用，零售商品用 EAN-13 或 UPC-A。要讓手機相機一掃就打開網頁、表單或說明頁，用 QR Code。兩種都要也可以，同一份清單先做一次 QR Code，再切到 Code 128 做一次。</p>
       <p class="mt-3">只要做一張的話，用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>或<RouterLink to="/" class="text-link underline underline-offset-2 font-700">免費 QR Code 產生器</RouterLink>；QR Code 產生器還可以調顏色、加 LOGO。</p>
 
       <h2 class="text-2xl font-800 text-ink mt-10">印出去的碼不會過期，網址要選你能長期維持的</h2>
