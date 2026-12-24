@@ -3,7 +3,8 @@
  * 這份會被 BarcodeTool 之類的既有頁面引用，import 解碼器會把 reader 拖進錯誤的 chunk。
  * 格式名稱是字面字串，正確性由 scanFormats.test.ts 對套件 export 的 `barcodeFormats` 對帳。
  *
- * 支援範圍固定為站內產生器做得出來的 6 種：QR Code ＋ 5 種一維碼。
+ * 支援範圍固定為站內產生器做得出來的內容：QR Code ＋ 5 種一維碼。UPC-A 不另列一種：它的直條跟 0 開頭的 EAN-13
+ * 一模一樣，解碼器一律回 EAN13 與前面補 0 的 13 位（實測 zxing-wasm 3.1.4，formats 加了 UPCA 也一樣）。
  * 其餘符號學（DataMatrix、Aztec、PDF417、UPC-E…）一律回 null，不猜也不降級顯示。
  */
 import type { BarcodeSymbology } from './validateBarcode'

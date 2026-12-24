@@ -21,7 +21,7 @@ const faqs: BatchFaq[] = [
   { q: 'Excel 的清單怎麼一次轉成 QR Code 或條碼？', a: '在 Excel 或 Google 試算表選取整塊儲存格（可以連欄名那一列）複製，回到這頁選「從 Excel 貼上」並貼進輸入框，再選內容欄、檔名欄與碼的種類，按「下載 ZIP」就好，不用裝增益集、條碼字型或寫公式。' },
   { q: '一次可以做幾張？', a: `一次最多 ${max} 筆，PNG、SVG 都一樣。全部在你的瀏覽器裡產生，張數越多、圖片越大，需要的時間越久，畫面上會顯示進度，隨時可以取消。更多的話請分成幾批產生。` },
   { q: '我貼上的清單會上傳嗎？', a: '不會。清單、連號與做好的圖片只在這個分頁的記憶體裡，ZIP 也是在你的瀏覽器裡打包好直接下載，不會上傳到任何伺服器，也不會存進網址、Cookie 或瀏覽器的儲存空間。網站的流量統計只記大概幾筆（例如 51 到 200 筆）、哪一種碼、下載 PNG 還是 SVG，不含清單內容與檔名。', link: { lead: '詳見', to: '/privacy/', text: '隱私權政策' } },
-  { q: '為什麼有些列被標成紅色？', a: `那一列做不成碼，紅字會寫出原因，常見的有：QR Code 的內容太長，超過能放的上限；EAN-13、EAN-8、ITF-14 混了數字以外的字（空白與 - 會自動去掉）、位數不對或檢查碼不符；Code 128 超過 ${CODE128_MAX_LENGTH} 個字元、Code 39 超過 ${CODE39_MAX_LENGTH} 個字元，或是有不支援的字元，例如中文，Code 39 也不收 # @ & 這類符號；或是內容空白。可以選「略過有問題的列」先產生其他的，或回到 Excel 修好再重新貼上。內容重複只會提醒，照樣產生。` },
+  { q: '為什麼有些列被標成紅色？', a: `那一列做不成碼，紅字會寫出原因，常見的有：QR Code 的內容太長，超過能放的上限；EAN-13、EAN-8、UPC-A、ITF-14 混了數字以外的字（空白與 - 會自動去掉）、位數不對或檢查碼不符；Code 128 超過 ${CODE128_MAX_LENGTH} 個字元、Code 39 超過 ${CODE39_MAX_LENGTH} 個字元，或是有不支援的字元，例如中文，Code 39 也不收 # @ & 這類符號；或是內容空白。可以選「略過有問題的列」先產生其他的，或回到 Excel 修好再重新貼上。內容重複只會提醒，照樣產生。` },
   { q: 'EAN-13 的檢查碼要自己算嗎？', a: '不用。輸入 12 位會自動補上第 13 位；輸入 13 位會驗證，不符的那一列會標紅並告訴你正確的檢查碼應該是多少。用連號產生的店內碼也一樣，每一筆都會算好。' },
   { q: '檔名怎麼決定？', a: '從 Excel 貼上時可以選「檔名欄」，例如財產編號；每行一筆與連號可以用內容本身或流水號（001、002…）。檔名不能用的字元（/ \\ : * ? " < > |）會換成底線，重複的檔名自動加上 (2)、(3)。' },
   { q: '為什麼沒有顏色和 LOGO？', a: '標籤與條碼用黑白最好掃，批次產生只做黑白。', link: { lead: '要做彩色、加 LOGO 的單張 QR Code，請用', to: '/', text: '免費 QR Code 產生器' } },
@@ -84,7 +84,7 @@ function onLabelToggle(event: Event) {
       <p class="zone-label !text-muted !text-base !font-700"><span class="icon-badge-sm bg-pop-sun text-[#8a5a00]"><span class="i-lucide-book-open" aria-hidden="true" /></span>使用說明</p>
       <p class="text-lg text-ink" data-test="doc-lead">
         免費線上批次產生 QR Code 與一維條碼：從 Excel 或 Google 試算表貼上清單、每行一筆，或直接設定連號，一次做出上千張，打包成 ZIP 下載。
-        支援 QR Code、Code 128、EAN-13、EAN-8、Code 39、ITF-14，自動補上檢查碼（條碼最後一位，用來抓打錯的號碼）、逐列檢查錯誤，清單只在你的瀏覽器裡處理，不會上傳。
+        支援 QR Code、Code 128、EAN-13、EAN-8、UPC-A、Code 39、ITF-14，自動補上檢查碼（條碼最後一位，用來抓打錯的號碼）、逐列檢查錯誤，清單只在你的瀏覽器裡處理，不會上傳。
         也可以直接排在鶴屋、龍德的 A4 標籤紙上用瀏覽器列印：每格一個碼加一到三行字，從第幾格開始印都可以。
       </p>
 
@@ -100,7 +100,7 @@ function onLabelToggle(event: Event) {
       <p class="mt-3">把財產清冊的「財產編號」那一欄連同欄名一起複製貼上，內容欄選財產編號。要給掃描槍讀編號選 Code 128；要讓手機一掃就打開這台設備的資料頁，選 QR Code，並在內容範本填 <code>https://你的網站/asset/{編號}</code>。</p>
 
       <h3 class="text-xl font-700 text-ink mt-6">商品條碼與店內碼</h3>
-      <p class="mt-3">店裡自己用的商品碼可以用 EAN-13 的店內碼（20 到 29 開頭）：選「連號」，前綴 20、起始值 1、補零 10 位，每一筆的第 13 位檢查碼會自動算好。20 到 29 開頭只在自己店裡有效，要上架通路請向 GS1 台灣申請正式的商品條碼。</p>
+      <p class="mt-3">店裡自己用的商品碼可以用 EAN-13 的店內碼（20 到 29 開頭）：選「連號」，前綴 20、起始值 1、補零 10 位，每一筆的第 13 位檢查碼會自動算好。20 到 29 開頭只在自己店裡有效，要上架通路請向 GS1 台灣申請正式的商品條碼。手上是北美用的 12 位 UPC-A 號碼時，碼的種類選 UPC-A，不要選 EAN-13；Excel 常把開頭的 0 拿掉，貼上前先確認號碼還是 12 位。</p>
 
       <h3 class="text-xl font-700 text-ink mt-6">序號、兌換券與流水號</h3>
       <p class="mt-3">序號 A0001 到 A0500 用連號：前綴 A、補零 4 位、數量 500。檔名選「用連號」，ZIP 解開就是 A0001.png、A0002.png，照順序排好。</p>
@@ -123,7 +123,7 @@ function onLabelToggle(event: Event) {
           <li><strong class="text-ink">每筆印幾份</strong>：同一筆連續印好幾張，例如一張貼在設備上、一張貼在財產卡上。</li>
           <li><strong class="text-ink">全版切割</strong>：整張都是標籤、四邊沒有留白的型號，多數印表機印不到紙邊 {{ PRINTER_EDGE_RANGE }}，最外圈格子裡的碼與字會自動往內縮。</li>
           <li><strong class="text-ink">印不出能掃的大小就擋下</strong>：條碼在小格子裡會被壓得太窄，例如 EAN-13 低於標準尺寸的 80%、Code 128 最細的線不到 {{ code128MinMm }} mm，工具會說明原因並停用列印，不會印出掃不到的標籤。</li>
-          <li><strong class="text-ink">商品條碼的高度</strong>：EAN-13 的標準條高是 22.85 mm、EAN-8 是 18.23 mm，條碼放大時要跟著變高。印在標籤紙上時，左右和中間的線一律不往下延伸；標籤不夠高時，條還會比較矮，掃的時候要對準方向。商品要送通路上架，請改用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>下載的 SVG，或先印一張給對方試掃。</li>
+          <li><strong class="text-ink">商品條碼的高度</strong>：EAN-13 與 UPC-A 的標準條高是 22.85 mm、EAN-8 是 18.23 mm，條碼放大時要跟著變高。印在標籤紙上時，左右和中間的線一律不往下延伸；標籤不夠高時，條還會比較矮，掃的時候要對準方向。商品要送通路上架，請改用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>下載的 SVG，或先印一張給對方試掃。</li>
         </ul>
 
         <h3 class="text-xl font-700 text-ink mt-6">印之前先對位</h3>
@@ -136,7 +136,7 @@ function onLabelToggle(event: Event) {
       </details>
 
       <h2 class="text-2xl font-800 text-ink mt-10">一維條碼還是 QR Code？</h2>
-      <p class="mt-3">要給掃描槍讀編號、跟收銀或庫存系統對接，用一維條碼：Code 128 最通用，零售商品用 EAN-13。要讓手機相機一掃就打開網頁、表單或說明頁，用 QR Code。兩種都要也可以，同一份清單先做一次 QR Code，再切到 Code 128 做一次。</p>
+      <p class="mt-3">要給掃描槍讀編號、跟收銀或庫存系統對接，用一維條碼：Code 128 最通用，零售商品用 EAN-13 或 UPC-A。要讓手機相機一掃就打開網頁、表單或說明頁，用 QR Code。兩種都要也可以，同一份清單先做一次 QR Code，再切到 Code 128 做一次。</p>
       <p class="mt-3">只要做一張的話，用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>或<RouterLink to="/" class="text-link underline underline-offset-2 font-700">免費 QR Code 產生器</RouterLink>；QR Code 產生器還可以調顏色、加 LOGO。</p>
 
       <h2 class="text-2xl font-800 text-ink mt-10">印出去的碼不會過期，網址要選你能長期維持的</h2>

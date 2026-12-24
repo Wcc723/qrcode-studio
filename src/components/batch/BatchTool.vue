@@ -27,7 +27,7 @@ const {
   mode, lineUnit, pasteText, linesText, seq, hasHeader, contentCol, nameCol, linesName, seqName,
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
-  templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, code39ShiftCount, fileNames, blocker,
+  templateCheck, checked, ready, failed, duplicates, appendedCount, hadCheckDigitCount, restricted, code39ShiftCount, fileNames, blocker,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -71,8 +71,8 @@ const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n)}…` : s)
 
 
 const isBarcode = computed(() => symbology.value !== 'qr')
-/** 有檢查碼的三種，以及不含檢查碼時要幾位 */
-const GTIN_DATA_LEN: Partial<Record<BatchSymbology, number>> = { ean13: 12, ean8: 7, itf14: 13 }
+/** 有檢查碼的四種，以及不含檢查碼時要幾位 */
+const GTIN_DATA_LEN: Partial<Record<BatchSymbology, number>> = { ean13: 12, ean8: 7, upca: 11, itf14: 13 }
 const gtinDataLen = computed(() => GTIN_DATA_LEN[symbology.value] ?? 0)
 const isGtin = computed(() => gtinDataLen.value > 0)
 const symLabel = computed(() => symbologyOptions.find(o => o.value === symbology.value)!.label)
@@ -338,8 +338,15 @@ async function startDownload() {
         <p v-if="appendedCount" class="text-sm text-ink font-600 mt-1" data-test="batch-appended">
           <span class="i-lucide-circle-check mr-1 text-emerald-700" aria-hidden="true" />{{ t.check.appended(appendedCount, gtinDataLen) }}
         </p>
-        <p v-if="hasStoreCodes" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
+        <!-- 合法的號碼，照樣產生；但多半是選錯種類或少了開頭的 0，整批印出去之前一定要知道 -->
+        <p v-if="hadCheckDigitCount" class="text-sm text-ink font-600 mt-1" data-test="batch-had-check-digit">
+          <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ symbology === 'upca' ? t.check.maybeLostZero(hadCheckDigitCount) : t.check.maybeUpca(hadCheckDigitCount) }}
+        </p>
+        <p v-if="restricted.store" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
           <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCode }}
+        </p>
+        <p v-if="restricted.upca" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code-upca">
+          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCodeUpca }}
         </p>
         <!-- 合法的 Code 39，照樣產生；但讀回來可能變成別的字，整批印出去之前一定要知道 -->
         <p v-if="code39ShiftCount" class="text-sm text-ink font-600 mt-1" data-test="batch-code39-shift">

@@ -31,7 +31,7 @@ const faqs = [
   },
   {
     q: '可以讀哪些條碼？',
-    a: '與本站產生器支援的格式一致：QR Code，以及 Code 128、EAN-13、EAN-8、Code 39、ITF-14 五種一維條碼。其他種類的條碼（例如 DataMatrix、Aztec、PDF417）讀不了，圖裡只有這些條碼時，畫面會寫「沒有在這張圖裡讀到條碼」。',
+    a: '與本站產生器支援的格式一致：QR Code，以及 Code 128、EAN-13、EAN-8、UPC-A、Code 39、ITF-14 六種一維條碼。UPC-A 會顯示成前面多一個 0 的 EAN-13，因為兩者編碼的方式相同；把開頭的 0 拿掉，就是原本的 12 位。其他種類的條碼（例如 DataMatrix、Aztec、PDF417）讀不了，圖裡只有這些條碼時，畫面會寫「沒有在這張圖裡讀到條碼」。',
   },
   {
     q: '一張圖裡有好幾個條碼怎麼辦？',
@@ -84,7 +84,7 @@ const crumbs = [
       <!-- 原本在標題下的三句說明，移到文章開頭，一個字都不刪 -->
       <p class="text-lg text-ink font-600 leading-relaxed" data-test="doc-lead">
         把電腦或手機裡已經有的圖片丟進來就好：拖放、選檔案，或直接貼上截圖。
-        支援 QR Code 與 Code 128、EAN-13、EAN-8、Code 39、ITF-14。
+        支援 QR Code 與 Code 128、EAN-13、EAN-8、UPC-A、Code 39、ITF-14。
         不必安裝軟體、不需要相機權限，圖片與解讀出來的內容都留在你的瀏覽器裡。
       </p>
 

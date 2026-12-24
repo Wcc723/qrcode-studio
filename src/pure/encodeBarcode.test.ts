@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { encodeBarcode, barcodeGeometry, barcodeToSvg, BarcodeEncodeError } from './encodeBarcode'
 
-/** SVG 裡印出來的數字：EAN 一位一個 <text>，照順序接起來 */
+/** SVG 裡印出來的數字：EAN、UPC 一位一個 <text>，照順序接起來 */
 const digits = (svg: string) => [...svg.matchAll(/>([^<]+)<\/text>/g)].map(m => m[1]).join('')
 
 /**
@@ -44,6 +44,33 @@ describe('encodeBarcode 黃金向量（已用 ZXing 解碼器回讀驗證）', (
   })
   it('ITF-14 15400141288763', () => {
     expect(encodeBarcode('itf14', '15400141288763').bits).toBe(GOLDEN.itf14_15400141288763)
+  })
+})
+
+describe('UPC-A', () => {
+  // GS1 General Specifications 5.2.2.3：起始 101、左 6 位（字集 A）、中央 01010、右 6 位（字集 C）、結束 101。
+  // 這裡照規格另外拼一次，不經過 ean13() 的奇偶表。
+  const A = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+  const C = A.map(s => [...s].map(b => (b === '1' ? '0' : '1')).join(''))
+  const bySpec = (d: string) => `101${[...d.slice(0, 6)].map(n => A[+n]).join('')}01010${[...d.slice(6)].map(n => C[+n]).join('')}101`
+
+  // 規格書裡的 GTIN-12 範例（614141 是 GS1 自己拿來示範的廠商代碼）加上 0 開頭的號碼
+  for (const v of ['614141123452', '614141234561', '614141345670', '614141456789', '036000291452', '000000000000', '999999999993']) {
+    it(`${v} 的條紋照規格排，跟前面加 0 的 EAN-13 一模一樣`, () => {
+      const p = encodeBarcode('upca', v)
+      expect(p.bits).toBe(bySpec(v))
+      expect(p.bits).toBe(encodeBarcode('ean13', `0${v}`).bits)
+      expect(p.text).toBe(v)
+    })
+  }
+  it('左右靜區各 9，含靜區共 113 模組、標稱 37.29 mm', () => {
+    const p = encodeBarcode('upca', '614141123452')
+    expect([p.quietLeft, p.bits.length, p.quietRight]).toEqual([9, 95, 9])
+    expect(barcodeToSvg(p, { physicalUnits: true })).toContain('width="37.29mm"')
+  })
+  it('給 11 位或 13 位會拋錯', () => {
+    expect(() => encodeBarcode('upca', '61414112345')).toThrow(BarcodeEncodeError)
+    expect(() => encodeBarcode('upca', '0614141123452')).toThrow(BarcodeEncodeError)
   })
 })
 
@@ -93,7 +120,7 @@ describe('護線與起止樣式', () => {
 describe('靜區與 bearer bars', () => {
   it('只有 ITF-14 需要 bearer bars', () => {
     expect(encodeBarcode('itf14', '15400141288763').bearerBars).toBe(true)
-    for (const [s, v] of [['ean13', '5449000000996'], ['ean8', '55123457'], ['code128', 'ABC'], ['code39', 'ABC']] as const) {
+    for (const [s, v] of [['ean13', '5449000000996'], ['ean8', '55123457'], ['upca', '614141123452'], ['code128', 'ABC'], ['code39', 'ABC']] as const) {
       expect(encodeBarcode(s, v).bearerBars).toBe(false)
     }
   })
@@ -191,11 +218,12 @@ describe('barcodeToSvg（純字串、零 DOM，SSR 與 node 測試都能跑）',
  * 尺寸與數字排法照 GS1 General Specifications Release 26.0：條高 5.2.3.2、靜區表 5-12、數字 5.2.5。
  * 能解碼不代表符合規格（只有 13 mm 高的也解得出來），所以另外量。
  */
-describe('零售條碼（EAN-13、EAN-8）的標準尺寸與數字', () => {
+describe('零售條碼（EAN-13、EAN-8、UPC-A）的標準尺寸與數字', () => {
   const X = 0.33
   const cases = [
     { sym: 'ean13', value: '4710088331237', barMm: 22.85, quiet: [11, 7], guards: [[0, 3], [45, 50], [92, 95]] },
     { sym: 'ean8', value: '55123457', barMm: 18.23, quiet: [7, 7], guards: [[0, 3], [31, 36], [64, 67]] },
+    { sym: 'upca', value: '614141123452', barMm: 22.85, quiet: [9, 9], guards: [[0, 10], [45, 50], [85, 95]] },
   ] as const
   for (const { sym, value, barMm, quiet, guards } of cases) {
     it(`${sym}：條高至少 ${barMm} mm，只有護線往下延伸 5 個模組，左右靜區量得到`, () => {
@@ -230,14 +258,25 @@ describe('零售條碼（EAN-13、EAN-8）的標準尺寸與數字', () => {
       }
     })
   }
+  it('UPC-A 頭尾兩位縮成最寬 4 個模組，離最外側的線 5 個模組', () => {
+    const { texts, bars } = barcodeGeometry(encodeBarcode('upca', '614141123452'), { moduleWidth: 1 })
+    const end = bars.at(-1)!
+    const half = texts[0]!.size * 0.301
+    expect(texts.at(-1)!.size).toBe(texts[0]!.size)
+    expect(half * 2).toBeLessThanOrEqual(4)
+    expect(Math.abs(bars[0]!.x - (texts[0]!.x + half) - 5)).toBeLessThan(0.1)
+    expect(Math.abs(texts.at(-1)!.x - half - end.x - end.w - 5)).toBeLessThan(0.1)
+    expect(new Set(texts.map(t => t.y)).size).toBe(1)
+  })
   it('標籤紙自己排數字（showText: false）：護線不往下延伸', () => {
-    const g = barcodeGeometry(encodeBarcode('ean13', '4710088331237'), { showText: false })
+    const g = barcodeGeometry(encodeBarcode('upca', '614141123452'), { showText: false })
     expect(g.texts).toEqual([])
     expect(new Set(g.bars.map(b => b.h)).size).toBe(1)
   })
-  it('頁面上的預覽：EAN 最高佔畫面三成，但不小於原圖一倍；其他三種照舊填滿容器', () => {
+  it('頁面上的預覽：EAN、UPC 最高佔畫面三成，但不小於原圖一倍；其他三種照舊填滿容器', () => {
     expect(barcodeToSvg(encodeBarcode('ean13', '4710088331236'), { responsive: true })).toContain('max-width:clamp(226px,43vh,452px);')
     expect(barcodeToSvg(encodeBarcode('ean8', '55123457'), { responsive: true })).toContain('max-width:clamp(162px,38vh,324px);')
+    expect(barcodeToSvg(encodeBarcode('upca', '614141123452'), { responsive: true })).toContain('max-width:clamp(226px,43vh,452px);')
     expect(barcodeToSvg(encodeBarcode('code128', 'ABC'), { responsive: true })).toContain('style="width:100%;height:auto;display:block"')
   })
   it('其他三種照舊：條高 40 個模組，號碼一整串置中', () => {

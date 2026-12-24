@@ -8,6 +8,8 @@ defineProps<{
   meta: SymbologyMeta
   error: string | null
   notice: string | null
+  /** 號碼合法但很可能打錯或選錯類型 */
+  caution: string | null
   liveMessage: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [string]; flush: [] }>()
@@ -49,6 +51,9 @@ const t = barcodeCopy[useLocale().value]
       </p>
       <p v-else-if="notice" data-test="bc-notice" aria-hidden="true" class="text-ink text-sm font-700 break-all">
         <span class="i-lucide-circle-check mr-1 text-emerald-700" aria-hidden="true" />{{ notice }}
+      </p>
+      <p v-if="caution" data-test="bc-caution" aria-hidden="true" class="text-ink text-sm font-700 mt-1">
+        <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ caution }}
       </p>
     </div>
   </div>

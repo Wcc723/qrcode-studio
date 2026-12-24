@@ -1,6 +1,6 @@
 import { ref, computed, watch, onBeforeUnmount, type Ref } from 'vue'
 import type { BarcodeSymbology } from '@/pure/validateBarcode'
-import { validateBarcode, CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
+import { validateBarcode, hadCheckDigitAlready, CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
 import { encodeBarcode, barcodeToSvg, barcodeGeometry, barcodeDownloadSvg } from '@/pure/encodeBarcode'
 import { symbologyMapFor } from '@/config/symbologies'
 import type { Locale } from '@/i18n/locale'
@@ -36,13 +36,18 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
     const v = validation.value
     if (!v.ok) return null
     const parts: string[] = []
-    if (v.appendedCheckDigit) {
-      parts.push(t.appended(v.normalized!.slice(-1), v.normalized!))
-    }
+    if (v.appendedCheckDigit) parts.push(t.appended(v.normalized!.slice(-1), v.normalized!))
     if (sym.value === 'code39' && CODE39_SHIFT_CHARS.test(v.normalized!)) {
       parts.push(t.code39Shift)
     }
     return parts.length ? parts.join(locale === 'en' ? ' ' : '') : null
+  })
+
+  /** 號碼合法、照樣產生，但很可能不是使用者要的那一個；跟上面打勾的說明分開一行，才不會被略過 */
+  const caution = computed(() => {
+    const v = validation.value
+    if (!v.ok || !v.appendedCheckDigit || !hadCheckDigitAlready(v.normalized!)) return null
+    return sym.value === 'ean13' ? t.maybeUpca : sym.value === 'upca' ? t.maybeLostZero : null
   })
 
   const previewSvg = computed(() => {
@@ -87,20 +92,21 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
   // 數字，清空很惱人。（QR 那邊的 GeneratorTool 會清空，因為各類型的欄位結構不同。）
   const liveMessage = ref('')
   let timer: ReturnType<typeof setTimeout> | undefined
-  watch([error, notice, sym], () => {
+  const spoken = () => error.value ?? [notice.value, caution.value].filter(Boolean).join(locale === 'en' ? ' ' : '')
+  watch([error, notice, caution, sym], () => {
     // 輸入 EAN-13 的過程中前 12 次按鍵都是「位數不足」，不 debounce 的話
     // aria-live 會排隊播報十幾次。
     clearTimeout(timer)
-    timer = setTimeout(() => { liveMessage.value = error.value ?? notice.value ?? '' }, 500)
+    timer = setTimeout(() => { liveMessage.value = spoken() }, 500)
   })
   function flushMessage() {
     clearTimeout(timer)
-    liveMessage.value = error.value ?? notice.value ?? ''
+    liveMessage.value = spoken()
   }
   onBeforeUnmount(() => clearTimeout(timer))
 
   return {
-    validation, error, notice, pattern, previewSvg, printInfo, pngSize,
+    validation, error, notice, caution, pattern, previewSvg, printInfo, pngSize,
     downloadSvg, downloadPng, liveMessage, flushMessage,
     meta: computed(() => metaById[sym.value]),
     canDownload: computed(() => !!pattern.value),

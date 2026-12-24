@@ -79,7 +79,10 @@ export interface BatchCopy {
     duplicates: (n: number) => string
     sep: string
     appended: (n: number, digits: number) => string
+    maybeUpca: (n: number) => string
+    maybeLostZero: (n: number) => string
     storeCode: string
+    storeCodeUpca: string
     code39Shift: (n: number) => string
     issueLine: (line: number, u: LineUnit) => string
     quote: [string, string]
@@ -179,7 +182,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       title: '碼的種類',
       helpName: '碼的種類',
       helpHead: 'QR Code 或條碼',
-      helpEnd: '不確定用哪個：要給手機掃開網頁就選 QR Code；財產、倉儲這類給掃描槍讀編號的選 Code 128；商品零售結帳用 EAN-13。',
+      helpEnd: '不確定用哪個：要給手機掃開網頁就選 QR Code；財產、倉儲這類給掃描槍讀編號的選 Code 128；商品零售結帳用的號碼，連檢查碼共 13 位選 EAN-13，12 位選 UPC-A。',
       legend: '碼的種類',
       ecName: '耐髒程度',
       ec: '耐髒程度（容錯等級）',
@@ -219,7 +222,10 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       duplicates: n => `${formatCount(n)} 組內容重複`,
       sep: '、',
       appended: (n, digits) => `${formatCount(n)} 筆只有 ${digits} 位，已自動補上檢查碼，下面的預覽與檔名都是補好的完整號碼。`,
+      maybeUpca: n => `${formatCount(n)} 筆的 12 位數字符合 UPC-A 的檢查碼規則。如果清單是 UPC-A，請把碼的種類改成 UPC-A，不然會多補一位、變成別的號碼。`,
+      maybeLostZero: n => `${formatCount(n)} 筆的 11 位數字，最後一位看起來已經是檢查碼。如果原本是 0 開頭的 12 位（Excel 常把開頭的 0 拿掉），請把 0 補回去再產生，不然會變成別的號碼。`,
       storeCode: '20 到 29 開頭的 EAN-13 是店內碼，只在你自己的店裡有效，不能拿去通路上架；要上架請向 GS1 台灣申請正式的商品條碼。',
+      storeCodeUpca: '2 開頭的 UPC-A 只能在當地 GS1 指定的地區用，4 或六個 0 開頭的只能在自己公司裡用（寫成 13 位時，這些號碼前面會多一個 0）。要在一般通路上架，請用 GS1 核發的正式號碼。',
       code39Shift: n => `有 ${formatCount(n)} 筆內容含 $ / + % 這幾個符號，有些掃描器會把它們跟下一個字合在一起讀，讀出來可能跟你輸入的不一樣。要給機器讀取時，請先實際掃一張，或改用 Code 128。`,
       issueLine: (line, u) => `第 ${line} ${u.one}`,
       quote: ['「', '」'],
@@ -317,7 +323,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       title: 'Code type',
       helpName: 'code types',
       helpHead: 'QR code or barcode',
-      helpEnd: 'Not sure? To open a web page from a phone, choose QR code. For inventory, storage bins and asset tags read with a barcode scanner, choose Code 128. For retail checkout, use EAN-13.',
+      helpEnd: 'Not sure? To open a web page from a phone, choose QR code. For inventory, storage bins and asset tags read with a barcode scanner, choose Code 128. For retail checkout, choose EAN-13 for 13-digit numbers and UPC-A for 12-digit ones, check digit included.',
       legend: 'Code type',
       ecName: 'error correction',
       ec: 'Error correction',
@@ -357,7 +363,10 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       duplicates: n => `${formatCount(n)} ${n === 1 ? 'value appears' : 'values appear'} more than once`,
       sep: ', ',
       appended: (n, digits) => `${formatCount(n)} had only ${digits} digits, so the check digit was added. The preview and file names below use the complete numbers.`,
+      maybeUpca: n => `${formatCount(n)} of the 12-digit numbers pass the UPC-A check digit test. If this is a UPC-A list, switch the code type to UPC-A, or an extra digit turns them into different numbers.`,
+      maybeLostZero: n => `${formatCount(n)} of the 11-digit numbers already seem to end in a check digit. If they had 12 digits starting with 0 (Excel often drops a leading 0), put the 0 back first, or they become different numbers.`,
       storeCode: 'EAN-13 numbers starting with 20 to 29 are restricted circulation numbers: GS1 never issues them as product numbers (GTINs), and the GS1 office in each country decides how they may be used. Keep them inside your own business, not on products sold through retailers. For retail products, get official barcodes from GS1 US (or the GS1 office in your country).',
+      storeCodeUpca: 'UPC-A numbers starting with 2 are for use within a region, as decided by the local GS1 office, and those starting with 4 or six zeros are for use inside one company (written as 13 digits, they have an extra 0 in front). For products sold through retailers, use a number issued by GS1.',
       code39Shift: n => `${formatCount(n)} contain $ / + % characters. Some scanners read them together with the next character, so what they read may not match your list. If a machine will read these, test-scan one first or switch to Code 128.`,
       issueLine: (line, u) => `${cap(u.one)} ${line}`,
       quote: [' "', '"'],

@@ -10,9 +10,9 @@ async function type(wrapper: ReturnType<typeof mount>, value: string) {
 }
 
 describe('BarcodeTool', () => {
-  it('預設是 Code 128，五種類型都有 radio', () => {
+  it('預設是 Code 128，六種類型都有 radio', () => {
     const w = mount(BarcodeTool)
-    for (const s of ['code128', 'ean13', 'ean8', 'code39', 'itf14']) {
+    for (const s of ['code128', 'ean13', 'ean8', 'upca', 'code39', 'itf14']) {
       expect(w.find(`[data-test="bc-radio-${s}"]`).exists()).toBe(true)
     }
     expect((w.find('[data-test="bc-radio-code128"]').element as HTMLInputElement).checked).toBe(true)
@@ -65,6 +65,49 @@ describe('BarcodeTool', () => {
     expect(n.exists()).toBe(true)
     expect(n.text()).toContain('已自動補上檢查碼 6')
     expect(n.text()).toContain('5449000000996')
+  })
+
+  it('UPC-A 輸入 11 位會補上檢查碼，12 位會驗證，條碼底下印 12 位', async () => {
+    const w = mount(BarcodeTool)
+    await w.find('[data-test="bc-radio-upca"]').setValue()
+    await type(w, '61414123456')
+    expect(w.find('[data-test="bc-notice"]').text()).toBe('已自動補上檢查碼 1，完整號碼 614141234561。請對照你手上的號碼確認。')
+    expect(w.find('[data-test="bc-svg"]').text()).toBe('614141234561')
+    await type(w, '6 14141 12345 2')
+    expect(w.find('[data-test="bc-notice"]').exists()).toBe(false)
+    expect(w.find('[data-test="dl-svg"]').attributes('disabled')).toBeUndefined()
+    await type(w, '614141123453')
+    expect(w.find('[data-test="bc-error"]').text()).toContain('UPC-A 前 11 位算出的檢查碼應該是 2，你輸入的是 3')
+    expect(w.find('[data-test="dl-svg"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('把 12 位的 UPC-A 打進 EAN-13：照樣補碼，但提醒改選 UPC-A', async () => {
+    const w = mount(BarcodeTool)
+    await w.find('[data-test="bc-radio-ean13"]').setValue()
+    await type(w, '614141123452')
+    expect(w.find('[data-test="bc-notice"]').text()).toMatch(/^已自動補上檢查碼 \d，.*確認。$/)
+    expect(w.find('[data-test="bc-caution"]').text()).toContain('條碼類型請改選 UPC-A')
+    await w.find('[data-test="bc-value"]').trigger('blur')
+    expect(w.find('[data-test="bc-status"] .sr-only').text()).toMatch(/^已自動補上檢查碼.*請改選 UPC-A/)
+    await w.find('[data-test="bc-radio-upca"]').setValue()
+    await nextTick()
+    expect(w.find('[data-test="bc-notice"]').exists()).toBe(false)
+    expect(w.find('[data-test="bc-caution"]').exists()).toBe(false)
+    expect(w.find('[data-test="bc-svg"]').text()).toBe('614141123452')
+  })
+
+  it('UPC-A 少了開頭的 0（11 位、最後一位已經是檢查碼）會提醒補回去；其他類型不提醒', async () => {
+    const w = mount(BarcodeTool)
+    await w.find('[data-test="bc-radio-upca"]').setValue()
+    await type(w, '36000291452')
+    expect(w.find('[data-test="bc-caution"]').text()).toContain('請把 0 補回去')
+    await type(w, '036000291452')
+    expect(w.find('[data-test="bc-caution"]').exists()).toBe(false)
+    // EAN-8 只輸入 7 位、最後一位剛好是前 6 位的檢查碼：跟 UPC-A 無關，只報補了哪一位
+    await w.find('[data-test="bc-radio-ean8"]').setValue()
+    await type(w, '1234565')
+    expect(w.find('[data-test="bc-notice"]').text()).toMatch(/^已自動補上檢查碼 \d，完整號碼 \d{8}。請對照你手上的號碼確認。$/)
+    expect(w.find('[data-test="bc-caution"]').exists()).toBe(false)
   })
 
   it('Code 39 含 $ / + % 時提醒有些掃描器會跟下一個字合在一起讀', async () => {
@@ -139,7 +182,7 @@ describe('BarcodeTool 無障礙接線', () => {
   it('類型選擇用原生 radio group（同一個 name，瀏覽器提供方向鍵與單一 tab stop）', () => {
     const w = mount(BarcodeTool)
     const radios = w.findAll('input[type="radio"]')
-    expect(radios).toHaveLength(5)
+    expect(radios).toHaveLength(6)
     for (const r of radios) expect(r.attributes('name')).toBe('bc-symbology')
   })
 

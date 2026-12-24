@@ -108,6 +108,79 @@ describe('逐列檢查', () => {
     expect($(w, 'batch-code39-shift').exists()).toBe(false)
   })
 
+  it('UPC-A：11 位補碼、12 位驗證，EAN-13 的 13 位標紅', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-upca"]').setValue(true)
+    await paste(w, '61414123456\n614141345670\n614141234562\n4710088331236')
+    expect($(w, 'batch-summary').text()).toContain('2 筆可以產生')
+    expect($(w, 'batch-appended').text()).toContain('1 筆只有 11 位')
+    expect($(w, 'batch-issues').text()).toContain('UPC-A 前 11 位算出的檢查碼應該是 1')
+    expect($(w, 'batch-issues').text()).toContain('目前有 13 位')
+    expect($(w, 'batch-had-check-digit').exists()).toBe(false)
+  })
+
+  it('整批 UPC-A 貼成 EAN-13、或開頭的 0 被 Excel 拿掉時提醒，照樣可以下載', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-ean13"]').setValue(true)
+    await paste(w, '614141123452\n614141234561\n614141345670')
+    expect($(w, 'batch-had-check-digit').text()).toContain('3 筆的 12 位數字符合 UPC-A 的檢查碼規則')
+    expect($(w, 'batch-download').attributes('disabled')).toBeUndefined()
+    await w.find('[data-test="batch-sym-upca"]').setValue(true)
+    await flushPromises()
+    expect($(w, 'batch-had-check-digit').exists()).toBe(false)
+    await paste(w, '36000291452\n614141123452')
+    expect($(w, 'batch-had-check-digit').text()).toContain('1 筆的 11 位數字，最後一位看起來已經是檢查碼')
+    // 兩筆裡有一筆少了開頭的 0，另一筆還沒算檢查碼：剛好一半也要提醒
+    await paste(w, '36000291452\n61414123456')
+    expect($(w, 'batch-had-check-digit').text()).toContain('1 筆的 11 位數字')
+    // 整批都是還沒算檢查碼的 12 位，其中一筆剛好符合：不提醒
+    await w.find('[data-test="batch-sym-ean13"]').setValue(true)
+    await paste(w, '471008833123\n471008833124\n614141123452')
+    expect($(w, 'batch-had-check-digit').exists()).toBe(false)
+  })
+
+  it('清單裡只有 0 開頭的那幾筆少一位（Excel 就是這樣），其他列位數都對，也要提醒', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-upca"]').setValue(true)
+    await paste(w, '36000291452\n614141123452\n036000291452')
+    expect($(w, 'batch-had-check-digit').text()).toContain('1 筆的 11 位數字')
+  })
+
+  it('掃描器把 UPC-A 讀成前面補 0 的 13 位，貼進 EAN-13 時照樣提醒不能上架', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-ean13"]').setValue(true)
+    // 13 位是掃描器讀出來的樣子（帶檢查碼），12 位是還沒算檢查碼的
+    for (const [value, check, warned] of [['020000000000', '4', true], ['040000000000', '8', true], ['000000012345', '7', true], ['061414112345', '2', false], ['003600029145', '2', false]] as const) {
+      for (const [text, appended] of [[value + check, false], [value, true]] as const) {
+        await paste(w, text)
+        expect($(w, 'batch-appended').exists(), text).toBe(appended)
+        expect($(w, 'batch-store-code-upca').exists(), text).toBe(warned)
+        expect($(w, 'batch-store-code').exists(), text).toBe(false)
+      }
+    }
+    await paste(w, '0200000000004')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
+  })
+
+  it('EAN-13 的清單裡店內碼和補了 0 的 UPC-A 都有時，兩種提醒都出現', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-ean13"]').setValue(true)
+    await paste(w, '2000000000015\n0200000000004')
+    expect($(w, 'batch-store-code').text()).not.toContain('UPC-A')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
+  })
+
+  it('UPC-A 的 2、4 與六個 0 開頭不能上架，也會提醒', async () => {
+    const w = mount(BatchTool, opts)
+    await w.find('[data-test="batch-sym-upca"]').setValue(true)
+    for (const [value, warned] of [['20000000000', true], ['40000000000', true], ['00000012345', true], ['61414112345', false], ['03600029145', false]] as const) {
+      await paste(w, value)
+      expect($(w, 'batch-store-code-upca').exists(), value).toBe(warned)
+    }
+    await paste(w, '20000000000')
+    expect($(w, 'batch-store-code-upca').text()).toContain('UPC-A')
+  })
+
   it('店內碼提醒只在 EAN-13 是 2 開頭時出現', async () => {
     const w = mount(BatchTool, opts)
     await w.find('[data-test="batch-sym-ean13"]').setValue(true)

@@ -84,7 +84,7 @@ function code128(data: string): string {
   return codes.map(c => C128[c]).join('')
 }
 
-/* ---------------- EAN-13 / EAN-8 ---------------- */
+/* ---------------- EAN-13 / EAN-8 / UPC-A ---------------- */
 const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011']
 const EAN_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111']
 const EAN_R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100']
@@ -108,6 +108,13 @@ function ean8(d: string): string {
   bits += '01010'
   for (let i = 4; i < 8; i++) bits += EAN_R[Number(d[i])]
   return bits + '101'
+}
+
+// UPC-A 左半 6 位全用 L、右半 6 位用 R，跟第 1 位是 0 的 EAN-13 一模一樣（GS1 General Specifications 5.2.2.3），
+// 差別只在靜區與底下的數字：左右各留 9 格、印 12 位。
+function upca(d: string): string {
+  if (!/^\d{12}$/.test(d)) bad('UPC-A 需要 12 位數字')
+  return ean13(`0${d}`)
 }
 
 /* ---------------- Code 39 ---------------- */
@@ -155,7 +162,7 @@ function itf14(d: string): string {
 }
 
 const ENCODERS: Record<BarcodeSymbology, (d: string) => string> = {
-  code128, ean13, ean8, code39, itf14,
+  code128, ean13, ean8, upca, code39, itf14,
 }
 
 /**
@@ -166,10 +173,12 @@ const ENCODERS: Record<BarcodeSymbology, (d: string) => string> = {
  * 左邊多出來的 4 個模組正是要放第 1 位人眼可讀數字的位置。
  * 這組數字也是標稱寬度的來源：EAN-13 共 95+11+7 = 113 模組 × 0.330mm = 37.29mm，
  * EAN-8 共 67+7+7 = 81 模組 × 0.330mm = 26.73mm，兩者都與 GS1 標稱值相符。
+ * UPC-A 左右各 9，總寬一樣是 113 模組（GS1 General Specifications Release 26.0 表 5-12 與它前面的靜區表，2026-12-24 查核）。
  */
 const QUIET_ZONE: Record<BarcodeSymbology, { left: number; right: number }> = {
   ean13: { left: 11, right: 7 },
   ean8: { left: 7, right: 7 },
+  upca: { left: 9, right: 9 },
   code128: { left: 10, right: 10 },  // ISO/IEC 15417：至少 10 倍模組寬
   code39: { left: 10, right: 10 },   // 至少 10 倍窄元素寬
   itf14: { left: 10, right: 10 },    // GS1：至少 10 倍，另需外框 bearer bars
@@ -177,36 +186,44 @@ const QUIET_ZONE: Record<BarcodeSymbology, { left: number; right: number }> = {
 
 /**
  * 標準 X 尺寸（單一窄模組的實體寬度，mm）。這是列印尺寸與 DPI 的唯一來源。
- * EAN 系列 0.330mm 是 GS1 的 1.0 倍放大率；ITF-14 的 1.016mm 讓標稱總寬為 6 英吋。
+ * EAN 系列與 UPC-A 的 0.330mm 是 GS1 的 1.0 倍放大率；ITF-14 的 1.016mm 讓標稱總寬為 6 英吋。
  * 交叉驗算：EAN-13 共 113 模組 × 0.330 = 37.29mm，與 GS1 標稱寬度一致。
  */
 const X_DIMENSION_MM: Record<BarcodeSymbology, number> = {
   ean13: 0.33,
   ean8: 0.33,
+  upca: 0.33,
   code128: 0.33,
   code39: 0.33,
   itf14: 1.016,
 }
 
 /**
- * 條高（模組數）。EAN-13 的標準是 22.85mm，EAN-8 是 18.23mm（GS1 General Specifications Release 26.0
+ * 條高（模組數）。EAN-13、UPC-A 的標準是 22.85mm，EAN-8 是 18.23mm（GS1 General Specifications Release 26.0
  * 5.2.3.2，2026-12-24 查核），除以 0.33mm 後進位成整數，PNG 才對得到像素。收銀機的掃描線從各個方向掃過去，
  * 條太矮就要把商品轉到對的角度。其他三種沿用原本的 40。
  */
 const BAR_HEIGHT: Record<BarcodeSymbology, number> = {
-  ean13: 70, ean8: 56, code128: 40, code39: 40, itf14: 40,
+  ean13: 70, ean8: 56, upca: 70, code128: 40, code39: 40, itf14: 40,
 }
 
-/** EAN 底下數字的排法：護線往下延伸的模組範圍，與每一位數字的中心（單位都是模組，從第一條線起算） */
-interface RetailHri { guards: [number, number][]; digits: number[] }
+/** EAN、UPC 底下數字的排法：護線往下延伸的模組範圍，與每一位數字的中心、大小（單位都是模組，從第一條線起算） */
+interface RetailHri { guards: [number, number][]; digits: { at: number; size: number }[] }
 /** 護線往下延伸 5 個模組（同上 5.2.3.2，SHALL） */
 const GUARD_DROP = 5
 const HRI_SIZE = 8
-const digitsFrom = (start: number, count: number) => Array.from({ length: count }, (_, i) => start + i * 7 + 3.5)
-/** 數字一位對一組直條；EAN-13 的第一位沒有自己那組直條，放在左邊的靜區（同上 5.2.5） */
+/** UPC-A 頭尾兩位最寬 4 個模組：等寬字型的字寬約是字級的 0.6 倍 */
+const HRI_SMALL = 6.5
+const digitsFrom = (start: number, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ at: start + i * 7 + 3.5, size: HRI_SIZE }))
+/**
+ * 數字一位對一組直條。沒有自己那組直條的第一位放在左邊的靜區；UPC-A 的頭尾兩位縮小，
+ * 離最外側的線 5 個模組，它們的直條跟護線一起往下延伸（同上 5.2.3.2、5.2.5）。
+ */
 const RETAIL_HRI: Partial<Record<BarcodeSymbology, RetailHri>> = {
-  ean13: { guards: [[0, 3], [45, 50], [92, 95]], digits: [-7, ...digitsFrom(3, 6), ...digitsFrom(50, 6)] },
+  ean13: { guards: [[0, 3], [45, 50], [92, 95]], digits: [{ at: -7, size: HRI_SIZE }, ...digitsFrom(3, 6), ...digitsFrom(50, 6)] },
   ean8: { guards: [[0, 3], [31, 36], [64, 67]], digits: [...digitsFrom(3, 4), ...digitsFrom(36, 4)] },
+  upca: { guards: [[0, 10], [45, 50], [85, 95]], digits: [{ at: -7, size: HRI_SMALL }, ...digitsFrom(10, 5), ...digitsFrom(50, 5), { at: 102, size: HRI_SMALL }] },
 }
 
 export function encodeBarcode(sym: BarcodeSymbology, normalized: string): BarcodePattern {
@@ -236,7 +253,7 @@ export interface BarcodeSvgOptions {
    */
   physicalUnits?: boolean
   /**
-   * true 時在根元素加 inline style 讓它填滿容器；EAN 最多放大兩倍、最高佔畫面的三成
+   * true 時在根元素加 inline style 讓它填滿容器；EAN、UPC 最多放大兩倍、最高佔畫面的三成
    * （不設上限的話會高到底下的數字跑出畫面），手機橫放時不小於原圖一倍。刻意用 inline style 而不是 class：
    * 本專案的 UnoCSS 沒有掛 transformerVariantGroup，class 的產生與否有陷阱，
    * inline style 不依賴任何抽取器。
@@ -252,7 +269,7 @@ export interface BarcodeGeometry {
   height: number
   bars: BarcodeRect[]
   bearer: BarcodeRect[]
-  /** 人眼可讀碼，y 是基線、x 是中心；EAN 一位數字一個 */
+  /** 人眼可讀碼，y 是基線、x 是中心；EAN、UPC 一位數字一個 */
   texts: BarcodeText[]
   widthMm: number
   heightMm: number
@@ -299,7 +316,7 @@ export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): B
   ] : []
 
   const texts: BarcodeText[] = retail
-    ? retail.digits.map((at, i) => ({ s: p.text[i]!, x: barX + at * moduleWidth, y: totalH - moduleWidth, size: fontSize, width: Math.round(fontSize * 60) / 100 }))
+    ? retail.digits.map((d, i) => ({ s: p.text[i]!, x: barX + d.at * moduleWidth, y: totalH - moduleWidth, size: d.size * moduleWidth, width: Math.round(d.size * moduleWidth * 60) / 100 }))
     : showText ? [{ s: p.text, x: width / 2, y: totalH - 4, size: fontSize }] : []
 
   const mmPerUnit = p.xDimensionMm / moduleWidth

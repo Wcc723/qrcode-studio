@@ -119,7 +119,7 @@ describe('一維條碼的「?」', () => {
     expectHelpContract(mount(BarcodeTool, opts))
   })
 
-  it('五種條碼的用途收在「條碼類型」的「?」裡，填寫規則留在輸入框下方', async () => {
+  it('六種條碼的用途收在「條碼類型」的「?」裡，填寫規則留在輸入框下方', async () => {
     const w = mount(BarcodeTool, opts)
     const typeHelp = w.find('#bc-sym-help')
     for (const s of symbologies) expect(typeHelp.text()).toContain(s.about)

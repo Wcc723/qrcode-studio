@@ -27,7 +27,7 @@ export interface Size { w: number; h: number }
 
 /**
  * 碼本身：QR Code 給模組數（含四周留白），一維條碼給總寬的模組數（含靜區與外框）與下方的號碼。
- * barModules 是標準的條高（模組數），EAN 才有：窄條縮放多少，條高就跟著縮放多少。
+ * barModules 是標準的條高（模組數），EAN、UPC 才有：窄條縮放多少，條高就跟著縮放多少。
  */
 export type CellCode =
   | { kind: 'qr'; modules: number }
@@ -208,7 +208,7 @@ export function layoutQrCell(box: Size, modules: number, texts: readonly string[
 /* ---------- 一維條碼 ---------- */
 
 /**
- * 一維條碼加字：條碼的窄條寬度 = 可用寬度 ÷ 總模組數（不超過上限），條高用剩下的高度（EAN 不超過標準的條高，其他不超過寬度的六成）。
+ * 一維條碼加字：條碼的窄條寬度 = 可用寬度 ÷ 總模組數（不超過上限），條高用剩下的高度（EAN、UPC 不超過標準的條高，其他不超過寬度的六成）。
  * 條高不夠時先把使用者的字縮到最小字級再算一次。
  */
 export function layoutBarcodeCell(
@@ -281,7 +281,7 @@ export function barcodeLabelModules(p: BarcodePattern): number {
 /** 排標籤用的一維條碼 */
 export function barcodeCellCode(p: BarcodePattern): Extract<CellCode, { kind: 'barcode' }> {
   const code = { kind: 'barcode' as const, symbology: p.symbology, modules: barcodeLabelModules(p), hri: p.text }
-  return p.symbology === 'ean13' || p.symbology === 'ean8' ? { ...code, barModules: p.barHeight } : code
+  return p.symbology === 'ean13' || p.symbology === 'ean8' || p.symbology === 'upca' ? { ...code, barModules: p.barHeight } : code
 }
 
 const rectPath = (rects: BarcodeRect[]) => rects.map(r => `M${r.x} ${r.y}h${r.w}v${r.h}h-${r.w}z`).join('')

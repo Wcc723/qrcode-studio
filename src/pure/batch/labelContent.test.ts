@@ -138,9 +138,9 @@ describe('QR Code 加字', () => {
 })
 
 describe('一維條碼的最小尺寸', () => {
-  it('EAN：格子夠高時條高就是標準高度，寬度剛好放得下標準尺寸時也一樣；窄條縮小多少條高就縮小多少', () => {
+  it('EAN、UPC：格子夠高時條高就是標準高度，寬度剛好放得下標準尺寸時也一樣；窄條縮小多少條高就縮小多少', () => {
     // 標準條高：GS1 General Specifications Release 26.0 5.2.3.2
-    for (const [sym, value, standard] of [['ean13', '4710088331236', 22.85], ['ean8', '55123457', 18.23]] as const) {
+    for (const [sym, value, standard] of [['ean13', '4710088331236', 22.85], ['upca', '614141123452', 22.85], ['ean8', '55123457', 18.23]] as const) {
       const code = bar(sym, value) as Extract<CellCode, { kind: 'barcode' }>
       for (const x of [0.264, 0.3, 0.33]) {
         const l = layoutCell({ w: code.modules * x, h: 60 }, code, [], style, measure)
@@ -166,8 +166,8 @@ describe('一維條碼的最小尺寸', () => {
     expectInside(l, box)
   })
 
-  it('EAN-13 在 25.4 mm 寬的格子裡低於 80% 倍率：擋下', () => {
-    const l = layoutCell(boxOf('longder-LD-8101', 8), bar('ean13', '4710088331237'), [], style, measure)
+  it.each([['ean13', '4710088331237'], ['upca', '614141123452']] as const)('%s 在 25.4 mm 寬的格子裡低於 80%% 倍率：擋下', (sym, value) => {
+    const l = layoutCell(boxOf('longder-LD-8101', 8), bar(sym, value), [], style, measure)
     expect(l.issue).toMatchObject({ kind: 'barcode-narrow', minMm: 0.264 })
     expect(isBlocking(l.issue)).toBe(true)
   })
