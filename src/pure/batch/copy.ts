@@ -171,7 +171,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       templateLabel: '內容範本（選填）',
       templateHelp: [
         '每一張都是同一個網址、只有最後的編號不一樣時用：把網址貼進來，編號的位置改成 {編號}，例如 https://example.com/asset/{編號}。',
-        'Google 表單的預填連結也可以：在表單的「取得預先填入的連結」隨便填一個示範值、複製連結，把網址裡的示範值換成 {編號}。',
+        'Google 表單的預填連結也可以：在表單右上角的「更多」選單點「預先填寫表單」，隨便填一個示範值，按「取得連結」複製，把網址裡的示範值換成 {編號}。',
         '範本是網址時，代入的值會自動轉成網址可用的寫法，空白、中文、& 這些字不會把網址弄壞。不需要就留白，每一列的值會直接做成碼。',
       ],
       templatePlaceholder: 'https://example.com/asset/{編號}',
@@ -186,7 +186,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       legend: '碼的種類',
       ecName: '耐髒程度',
       ec: '耐髒程度（容錯等級）',
-      ecHelp: '被弄髒、磨損還掃不掃得出來：L、M、Q、H 被遮住約 7%、15%、25%、30% 還能掃。等級越高，方塊越多越細；一般用途維持 M，貼在戶外或容易磨損的標籤選 Q。',
+      ecHelp: '被弄髒、磨損還掃不掃得出來。L、M、Q、H 規格上可以救回整張 QR Code 約 7%、15%、25%、30% 的編碼資料（含用來修復的部分），不等於圖案被遮住多少還掃得到。等級越高，方塊通常越多越細；一般用途維持 M，貼在戶外或容易磨損的標籤選 Q。三個角的大方框選到 H 也不能遮；大量印之前先印一張實際掃過。',
     },
     output: {
       title: '輸出方式',
@@ -312,7 +312,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       templateLabel: 'URL template (optional)',
       templateHelp: [
         'Use this when every code is the same link with a different ID at the end: paste the link and put {id} where the ID goes, for example https://example.com/asset/{id}.',
-        'Google Forms pre-filled links work too: in your form, choose "Get pre-filled link", enter a sample answer, copy the link and replace the sample answer in the URL with {id}.',
+        'Google Forms pre-filled links work too: in your form, open the More menu and choose "Pre-fill form", enter a sample answer, click "Get link" to copy it, and replace the sample answer in the URL with {id}.',
         'When the template is a link, each value is encoded for URLs, so spaces, & and other symbols will not break it. Leave the field blank to put each value in its code as it is.',
       ],
       templatePlaceholder: 'https://example.com/asset/{id}',
@@ -327,7 +327,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       legend: 'Code type',
       ecName: 'error correction',
       ec: 'Error correction',
-      ecHelp: 'How much of the code can be dirty or worn and still scan: about 7%, 15%, 25% and 30% for L, M, Q and H. Higher levels add more, smaller squares. M suits most uses; choose Q for labels that live outdoors or get handled a lot.',
+      ecHelp: 'How well the code copes with dirt and wear. L, M, Q and H can recover about 7%, 15%, 25% and 30% of everything encoded in the symbol, including the recovery data itself. That is not how much of the image can be covered. The three large corner squares must stay visible at every level, so print one and scan it before printing the rest. Higher levels usually mean more, smaller squares. M suits most uses; choose Q for labels that live outdoors or get handled a lot.',
     },
     output: {
       title: 'Output',
