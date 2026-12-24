@@ -123,7 +123,7 @@ function onLabelToggle(event: Event) {
           <li><strong class="text-ink">每筆印幾份</strong>：同一筆連續印好幾張，例如一張貼在設備上、一張貼在財產卡上。</li>
           <li><strong class="text-ink">全版切割</strong>：整張都是標籤、四邊沒有留白的型號，多數印表機印不到紙邊 {{ PRINTER_EDGE_RANGE }}，最外圈格子裡的碼與字會自動往內縮。</li>
           <li><strong class="text-ink">印不出能掃的大小就擋下</strong>：條碼在小格子裡會被壓得太窄，例如 EAN-13 低於標準尺寸的 80%、Code 128 最細的線不到 {{ code128MinMm }} mm，工具會說明原因並停用列印，不會印出掃不到的標籤。</li>
-          <li><strong class="text-ink">商品條碼的高度</strong>：EAN-13 的標準條高是 22.85 mm、EAN-8 是 18.23 mm，條碼放大時要跟著變高；標籤不夠高時條會比較矮，左右和中間的線也不往下延伸，掃的時候要對準方向。商品要送通路上架，請改用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>下載的 SVG，或先印一張給對方試掃。</li>
+          <li><strong class="text-ink">商品條碼的高度</strong>：EAN-13 的標準條高是 22.85 mm、EAN-8 是 18.23 mm，條碼放大時要跟著變高。印在標籤紙上時，左右和中間的線一律不往下延伸；標籤不夠高時，條還會比較矮，掃的時候要對準方向。商品要送通路上架，請改用<RouterLink to="/barcode/" class="text-link underline underline-offset-2 font-700">條碼產生器</RouterLink>下載的 SVG，或先印一張給對方試掃。</li>
         </ul>
 
         <h3 class="text-xl font-700 text-ink mt-6">印之前先對位</h3>

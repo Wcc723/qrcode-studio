@@ -237,7 +237,7 @@ export interface BarcodeSvgOptions {
   physicalUnits?: boolean
   /**
    * true 時在根元素加 inline style 讓它填滿容器；EAN 最多放大兩倍、最高佔畫面的三成
-   * （不設上限的話會高到底下的數字跑出畫面）。刻意用 inline style 而不是 class：
+   * （不設上限的話會高到底下的數字跑出畫面），手機橫放時不小於原圖一倍。刻意用 inline style 而不是 class：
    * 本專案的 UnoCSS 沒有掛 transformerVariantGroup，class 的產生與否有陷阱，
    * inline style 不依賴任何抽取器。
    */
@@ -330,7 +330,7 @@ export function barcodeToSvg(p: BarcodePattern, o: BarcodeSvgOptions = {}): stri
   const sizeAttrs = physicalUnits
     ? `width="${g.widthMm}mm" height="${g.heightMm}mm"`
     : `width="${g.width}" height="${g.height}"`
-  const cap = RETAIL_HRI[p.symbology] ? `max-width:min(${g.width * 2}px,${Math.round((g.width / g.height) * 30)}vh);margin:auto;` : ''
+  const cap = RETAIL_HRI[p.symbology] ? `max-width:clamp(${g.width}px,${Math.round((g.width / g.height) * 30)}vh,${g.width * 2}px);margin:auto;` : ''
   const styleAttr = responsive ? ` style="width:100%;${cap}height:auto;display:block"` : ''
 
   const rect = (r: BarcodeRect) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`
