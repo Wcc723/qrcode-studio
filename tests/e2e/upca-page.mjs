@@ -201,6 +201,13 @@ async function run(browser, engine, device) {
   const labels = []
   for (let i = 0; i < Math.min(2, await printed.count()); i++) labels.push(await readUpca(await printed.nth(i).screenshot()))
   check(`${tag}：列印的標籤讀得回來，寬度不小於標準的 80%`, labels.join() === '036000291452,614141123452' && mm >= 113 * 0.264 - 0.05, `${labels.join()} ${mm.toFixed(2)} mm`)
+  // 號碼也要印得出來：在列印的樣子下，同一格裡看得到的字跟那一格的條碼是同一個號碼
+  const shown = await page.locator('.label-print-area .label-cell:has(svg)').evaluateAll((cells) => cells.slice(0, 2).map((cell) => [...cell.querySelectorAll('.label-line')].filter((el) => {
+    const box = el.getBoundingClientRect()
+    const frame = cell.getBoundingClientRect()
+    return el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && box.width > 5 && box.height > 3 && box.top >= frame.top - 1 && box.bottom <= frame.bottom + 1
+  }).map((el) => el.textContent.trim()).join('/')))
+  check(`${tag}：列印的標籤上看得到同一個號碼`, shown.length === 2 && shown.every((t, i) => t.split('/').includes(labels[i])), shown.join())
   await page.emulateMedia({ media: null })
   await page.setViewportSize(device.viewport)
 

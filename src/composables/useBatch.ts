@@ -132,7 +132,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
   const duplicates = computed(() => findDuplicates(checked.value))
   const appendedCount = computed(() => ready.value.filter(r => r.appendedCheckDigit).length)
   /**
-   * 自動補檢查碼的那幾筆，有一半以上本來就帶著檢查碼（hadCheckDigitAlready）：EAN-13 多半是整批貼成 UPC-A，
+   * 自動補檢查碼的那幾筆（不是整份清單：Excel 只會拿掉 0 開頭的，其他列位數都對），有一半以上本來就帶著檢查碼（hadCheckDigitAlready）：EAN-13 多半是整批貼成 UPC-A，
    * UPC-A 多半是 Excel 把開頭的 0 拿掉了。整批印出去之前要講；單獨幾筆剛好符合（十分之一的機率）不提醒。
    */
   const hadCheckDigitCount = computed(() => {
@@ -142,12 +142,13 @@ export function useBatch(locale: Locale = 'zh-TW') {
     return n * 2 >= appended.length ? n : 0
   })
   /**
-   * 不能拿去通路上架的開頭：EAN-13 的 20 到 29 是店內碼；UPC-A 的 2（區域內）、4 與六個 0（公司內）是限定流通的號碼
-   * （GS1 General Specifications Release 26.0 表 1-6，2026-12-24 查核）。
+   * 不能拿去一般通路上架的開頭：EAN-13 的 20 到 29 是店內碼（store）；UPC-A 的 2（指定地區）、4 與六個 0（公司內）是限定流通的號碼（upca），
+   * 掃描器常把它們寫成前面補 0 的 13 位，EAN-13 也要認（GS1 General Specifications Release 26.0 表 1-6，2026-12-24 查核）。
    */
-  const hasStoreCodes = computed(() => {
-    const own = symbology.value === 'ean13' ? /^2/ : symbology.value === 'upca' ? /^(?:[24]|000000)/ : null
-    return !!own && ready.value.some(r => own.test(r.normalized))
+  const restricted = computed<'store' | 'upca' | null>(() => {
+    const some = (re: RegExp) => ready.value.some(r => re.test(r.normalized))
+    if (symbology.value === 'ean13') return some(/^2/) ? 'store' : some(/^0(?:[24]|000000)/) ? 'upca' : null
+    return symbology.value === 'upca' && some(/^(?:[24]|000000)/) ? 'upca' : null
   })
   /** Code 39 含 $ / + % 的筆數：仍是合法的 Code 39，但有些掃描器會讀成別的字，只提醒、不擋下載 */
   const code39ShiftCount = computed(() =>
@@ -250,7 +251,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
     mode, lineUnit, pasteText, linesText, seq, hasHeader, contentCol, nameCol, linesName, seqName,
     template, symbology, ec, onError, output, format, qrSize, barcodeScale,
     table, headerIndex, headerCells, columns, sequence, sequenceShown, sourceRows, tooMany, linesLookTabular,
-    templateCheck, checked, ready, failed, duplicates, appendedCount, hadCheckDigitCount, hasStoreCodes, code39ShiftCount, fileNames, blocker,
+    templateCheck, checked, ready, failed, duplicates, appendedCount, hadCheckDigitCount, restricted, code39ShiftCount, fileNames, blocker,
     previewTiles, busy, progress, status, exportError, download, cancel,
   }
 }

@@ -250,6 +250,8 @@ describe('零售條碼（EAN-13、EAN-8、UPC-A）的標準尺寸與數字', () 
         expect(l).toBeGreaterThanOrEqual(0)
         expect(r).toBeLessThanOrEqual(g.width)
         expect(t.y).toBeLessThanOrEqual(g.height)
+        // 字寬固定，換了字型也不會變寬
+        expect(t.width! / t.size).toBeCloseTo(0.6, 2)
         // 等寬字型的數字高度約是字級的 0.75 倍
         const top = t.y - t.size * 0.75
         for (const b of g.bars) if (b.x < r && b.x + b.w > l) { expect(b.h).toBe(low); expect(top - b.h).toBeGreaterThanOrEqual(0.5) }

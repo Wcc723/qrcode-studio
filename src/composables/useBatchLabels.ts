@@ -23,7 +23,7 @@ import {
 import type { Locale } from '@/i18n/locale'
 import { labelCopy, type LineUnit } from '@/pure/batch/copy'
 import {
-  barcodeLabelModules, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg,
+  barcodeCellCode, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg,
   type CellCode, type CellIssue, type CellLayout, type CodeSvgParts, type PlacedLine, type TextStyle,
 } from '@/pure/batch/labelContent'
 import { makeQrMatrix } from '@/pure/batch/qrMatrix'
@@ -262,7 +262,7 @@ export function useBatchLabels(src: LabelSourceRefs, opts: LabelOptions = {}) {
     } else {
       try {
         const p = encodeBarcode(sym, normalized)
-        info = { code: { kind: 'barcode', symbology: sym, modules: barcodeLabelModules(p), hri: p.text }, qr: null, pattern: p }
+        info = { code: barcodeCellCode(p), qr: null, pattern: p }
       } catch { /* 檢查過的列不會走到這裡 */ }
     }
     codeCache.set(key, info)

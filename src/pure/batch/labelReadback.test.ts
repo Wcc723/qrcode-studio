@@ -16,7 +16,7 @@ import type { BarcodeSymbology } from '../validateBarcode'
 import { sheetById } from './labelSheets'
 import { cellRect, contentBox } from './labelLayout'
 import { estimateMeasure, printFont } from './printFonts'
-import { barcodeLabelModules, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg, type TextStyle } from './labelContent'
+import { barcodeCellCode, barcodeLabelSvg, isBlocking, layoutCell, qrLabelModules, qrLabelSvg, type TextStyle } from './labelContent'
 import { makeQrMatrix } from './qrMatrix'
 
 const LOCAL_WASM = join(process.cwd(), 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm')
@@ -59,7 +59,7 @@ function cellSvg(c: Case) {
     parts = () => qrLabelSvg(m)
   } else {
     const p = encodeBarcode(c.symbology, c.value)
-    code = { kind: 'barcode' as const, symbology: c.symbology, modules: barcodeLabelModules(p), hri: c.value }
+    code = barcodeCellCode(p)
     parts = (x: number, h: number) => barcodeLabelSvg(p, x, h)
   }
   const layout = layoutCell(box, code, c.lines, style, estimateMeasure)

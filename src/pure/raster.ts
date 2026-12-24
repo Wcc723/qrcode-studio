@@ -26,7 +26,7 @@ export interface PlanCanvas {
   textAlign: CanvasTextAlign
   imageSmoothingEnabled: boolean
   fillRect(x: number, y: number, w: number, h: number): void
-  fillText(text: string, x: number, y: number): void
+  fillText(text: string, x: number, y: number, maxWidth?: number): void
 }
 
 /** 照計畫畫：白底、黑色矩形、文字。畫布的寬高由呼叫端先設成 plan.width × plan.height。 */
@@ -39,7 +39,8 @@ export function paintPlan(ctx: PlanCanvas, plan: RasterPlan): void {
   ctx.textAlign = 'center'
   for (const t of plan.texts) {
     ctx.font = `${t.size}px monospace`
-    ctx.fillText(t.s, t.x, t.y)
+    if (t.width) ctx.fillText(t.s, t.x, t.y, t.width)
+    else ctx.fillText(t.s, t.x, t.y)
   }
 }
 

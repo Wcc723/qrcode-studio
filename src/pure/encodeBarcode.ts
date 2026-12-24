@@ -261,7 +261,8 @@ export interface BarcodeSvgOptions {
 }
 
 export interface BarcodeRect { x: number; y: number; w: number; h: number }
-export interface BarcodeText { s: string; x: number; y: number; size: number }
+/** width 有值時把字的寬度固定成這麼寬：電腦的等寬字型被換掉時，數字也不會碰到線或跑出圖外 */
+export interface BarcodeText { s: string; x: number; y: number; size: number; width?: number }
 export interface BarcodeGeometry {
   width: number
   height: number
@@ -314,7 +315,7 @@ export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): B
   ] : []
 
   const texts: BarcodeText[] = retail
-    ? retail.digits.map((d, i) => ({ s: p.text[i]!, x: barX + d.at * moduleWidth, y: totalH - moduleWidth, size: d.size * moduleWidth }))
+    ? retail.digits.map((d, i) => ({ s: p.text[i]!, x: barX + d.at * moduleWidth, y: totalH - moduleWidth, size: d.size * moduleWidth, width: Math.round(d.size * moduleWidth * 60) / 100 }))
     : showText ? [{ s: p.text, x: width / 2, y: totalH - 4, size: fontSize }] : []
 
   const mmPerUnit = p.xDimensionMm / moduleWidth
@@ -349,7 +350,7 @@ export function barcodeToSvg(p: BarcodePattern, o: BarcodeSvgOptions = {}): stri
 
   const rect = (r: BarcodeRect) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`
   const label = g.texts.map(t =>
-    `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-family="monospace" font-size="${t.size}" fill="${fg}">${escapeXml(t.s)}</text>`).join('')
+    `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-family="monospace" font-size="${t.size}"${t.width ? ` textLength="${t.width}" lengthAdjust="spacingAndGlyphs"` : ''} fill="${fg}">${escapeXml(t.s)}</text>`).join('')
 
   return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs} viewBox="0 0 ${g.width} ${g.height}"${styleAttr}>`
     + `<rect width="${g.width}" height="${g.height}" fill="${bg}"/>`
