@@ -230,6 +230,9 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - `src/analytics.test.ts` 換上假的 location、window、document，在各主機名上跑原始碼那段；`seo:audit` 對產物
   （build 會壓縮改寫這段）逐頁做同樣的事，含 404.html
 - 程式裡要送自訂事件時，先確認 `window.gtag` 存在；非正式主機上它是 `undefined`
+- **GA 會自己記外連點擊（含中鍵）與檔案下載**，不用我們寫程式。用使用者的內容做成的連結一律標 `data-private-link`
+  （`src/utils/private-links.ts` 讓統計程式收不到那一下，瀏覽器照常打開），連結上不要掛 `@click`，也不要改用 `window.open`。
+  單元測試在 build 前都會跑；動到掃描結果、下載或 GA 設定時，build 後另跑 `node tests/e2e/private-content-page.mjs`（用真的 gtag.js，統計的請求在本機攔下）
 - 瀏覽器驗收（本機或正式站）一律用 `page.route` 擋掉 GA 與廣告請求，要驗 GA 行為就攔截後回 204
 
 ## robots.txt 與 ads.txt 由 hub 提供

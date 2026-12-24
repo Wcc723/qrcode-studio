@@ -72,6 +72,16 @@ tag 在部署成功且線上驗過之後才打。
 - `src/router.test.ts` 驗拿掉的網址都落到 404 頁；`src/pocketool-footer.test.ts` 改成只有繁中頁尾，驗沒有語系列、頁首沒有語言切換。
 - `src/shared/pocketool-footer/` 從正本同步到 1.4.0：共用頁尾的互連列拿掉三個外語網址（行政小幫手日文版、QR Code 製造機與 Device Tester 的英文版），
   那些語系的頁改連繁中版。本站只有繁中頁尾，互連列的字與網址不變，產物只差 `data-pocketool-footer` 的版本號；sitemap、title、description、JSON-LD 不動。
+## [1.14.3] - 2026-12-24
+
+### 修正
+
+- QR Code 掃描器：按「在新分頁開啟」的那一下，使用統計不會再自動記下掃到的網址。照樣開新分頁，鍵盤、中鍵、右鍵複製網址都跟以前一樣。
+
+### 技術
+
+- 用掃到的內容做成的連結標 `data-private-link`，`src/utils/private-links.ts` 在 window 的捕獲階段擋下 click 與 auxclick，統計程式收不到；下載用的 `data:`、`blob:` 連結一起擋。
+- 新增 `tests/e2e/private-content-page.mjs`：載入真的 gtag.js，統計的請求在本機攔下，驗掃描、打開網址、再做一張、下載之後，送出的請求裡都沒有這些內容。
 
 ## [1.14.2] - 2026-12-24
 

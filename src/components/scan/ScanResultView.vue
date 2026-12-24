@@ -10,6 +10,9 @@
  *    認得出類型的非網址內容（WiFi、電子名片、Email、電話、簡訊）也不給 href，
  *    但不寫「網址開頭」、不出警告，改成一句中性說明；認不出類型的照舊警告。
  * 3. **多碼時不提供任何單一結果的動作**，型別上就拿不到 result。
+ *
+ * 用掃到的內容做成的連結一律標 `data-private-link`：GA 會自己記外連點擊，標了它才看不到
+ * （`src/utils/private-links.ts`）。
  */
 import { computed } from 'vue'
 import type { ScanOutcome } from '@/pure/scanResult'
@@ -104,7 +107,7 @@ const keepNote = computed(() => {
           @click="copy(single.text)">
           <span :class="copied ? 'i-lucide-check' : 'i-lucide-copy'" aria-hidden="true" />{{ copied ? '已複製' : '複製內容' }}
         </button>
-        <a v-if="single.uri.openable && single.uri.href" data-test="scan-open"
+        <a v-if="single.uri.openable && single.uri.href" data-test="scan-open" data-private-link
           class="btn-secondary" :href="single.uri.href" target="_blank" rel="noopener noreferrer">
           在新分頁開啟
         </a>

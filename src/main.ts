@@ -4,6 +4,7 @@ import App from './App.vue'
 import { routerOptions } from './router'
 import zhTW from './locales/zh-TW'
 import { SSG_ROUTE_ATTR, shouldHydrate } from './utils/hydration'
+import { installPrivateLinks } from './utils/private-links'
 import '@fontsource/fredoka/latin-500.css'
 import '@fontsource/fredoka/latin-600.css'
 import '@fontsource/fredoka/latin-700.css'
@@ -24,6 +25,9 @@ export const createApp = ViteSSG(
     // 只有繁中（2026-12 拿掉英文版，見 src/i18n/locale.ts）
     const i18n = createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'zh-TW', messages: { 'zh-TW': zhTW } })
     app.use(i18n)
+
+    // 掃到的網址不讓統計程式看到（見 src/utils/private-links.ts）
+    if (isClient) installPrivateLinks()
 
     // 記下這份 HTML 預渲染的是哪一條路由：client 比對網址，同一頁才 hydrate（見下方第 4 個參數與
     // src/utils/hydration.ts）。routePath 是 vite.config.ts 的 includedRoutes 回傳的字串（`/wifi`、`/404`），
