@@ -96,7 +96,8 @@ function showFullPreview() {
 </script>
 
 <template>
-  <div class="card p-4 pt-5 md:p-7">
+  <!-- spellcheck 會往下繼承：瀏覽器的進階拼字檢查會把打的字送到瀏覽器廠商的伺服器，WiFi 密碼、聯絡資訊都不能送出去 -->
+  <div class="card p-4 pt-5 md:p-7" spellcheck="false">
     <PrivacyNote mode="generate" class="mb-5" />
     <!-- 區塊標示是段落不是標題：頁面的 h1／h2／h3 大綱不因為分區而改變 -->
     <!-- 三個區塊標示依序編號（1 輸入內容、2 外觀、3 預覽與下載）；編號是裝飾，報讀器只唸字 -->

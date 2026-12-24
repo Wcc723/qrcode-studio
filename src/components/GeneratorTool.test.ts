@@ -26,6 +26,16 @@ describe('GeneratorTool', () => {
     const wrapper = mount(GeneratorTool, { props: { defaultType: 'wifi' } })
     expect(wrapper.find('[data-test="ssid"]').exists()).toBe(true)
   })
+  it('每一種類型的欄位都不做拼字檢查（進階拼字檢查會把內容送出去）', () => {
+    for (const type of ['url', 'text', 'wifi', 'vcard', 'email', 'phone', 'sms'] as const) {
+      const wrapper = mount(GeneratorTool, { props: { defaultType: type } })
+      const fields = wrapper.findAll('input:not([type]), input[type="text"], input[type="url"], input[type="tel"], input[type="email"], input[type="password"], textarea')
+      expect(fields.length, type).toBeGreaterThan(0)
+      // spellcheck 會繼承：每個欄位往外找到的第一個設定都是關
+      for (const f of fields) expect(f.element.closest('[spellcheck]')?.getAttribute('spellcheck'), type).toBe('false')
+      wrapper.unmount()
+    }
+  })
   it('預設 url 類型', () => {
     const wrapper = mount(GeneratorTool, { props: { defaultType: 'url' } })
     expect(wrapper.find('input[type="url"]').exists()).toBe(true)

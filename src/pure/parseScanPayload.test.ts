@@ -112,6 +112,14 @@ describe('QR payload 解析成站內產生器型別', () => {
     expect(r.kind === 'vcard' && r.data).toMatchObject({ firstName: '小明', lastName: '王' })
   })
 
+  it.each([
+    ['1.15.2 以前、名字前後多打了空白', ' 小明 ', '王 ', ' 小明  王 '],
+    ['分開存的濁點', 'か\u3099く', '山田', '山田か\u3099く'],
+  ])('姓與名原樣帶回：%s（#32）', (_, firstName, lastName, shown) => {
+    const r = parseScanPayload(['BEGIN:VCARD', 'VERSION:3.0', `N:${lastName};${firstName};;;`, `FN:${shown}`, 'END:VCARD'].join('\r\n'))
+    expect(r.kind === 'vcard' && r.data).toMatchObject({ firstName, lastName })
+  })
+
   it('Email（mailto，含編碼過的主旨與內文）', () => {
     const r = parseScanPayload('mailto:a@b.co?subject=%E4%B8%BB%E6%97%A8&body=hi%20there')
     expect(r.kind).toBe('email')
