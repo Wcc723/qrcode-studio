@@ -99,6 +99,8 @@ export interface StyleCopy {
   /** 第二段 */
   logoHelp2: string
   removeLogo: string
+  /** 選到瀏覽器打不開的圖（電腦上的 HEIC、壞掉的檔） */
+  logoUnreadable: string
   ecName: string
   ec: string
   ecHelp: string
@@ -123,6 +125,7 @@ export const styleCopy: StyleCopy = {
   logoHelp: 'LOGO 圖片只在你的瀏覽器裡讀取，不會上傳。加入後會自動調成最耐髒的等級（H），LOGO 放在正中央，蓋掉的方塊最多約 9%，一般都能正常掃描。',
   logoHelp2: '建議用去背的 PNG、筆畫簡單的圖形，印出來之前先用手機實際掃一次。',
   removeLogo: '移除 LOGO',
+  logoUnreadable: '這張圖打不開，沒有放上去。請改用 PNG 或 JPG。',
   ecName: '耐髒程度',
   ec: '耐髒程度（容錯等級）',
   ecHelp: '被弄髒、磨損或中間蓋了 LOGO，還掃不掃得出來。L、M、Q、H 規格上可以救回整張 QR Code 約 7%、15%、25%、30% 的編碼資料（含用來修復的部分），不等於圖案被遮住多少還掃得到。等級越高，方塊通常越多越細；一般用途維持 M，戶外、貼紙這類容易磨損的地方選 Q，加入 LOGO 時會自動調成 H。三個角的大方框選到 H 也不能遮；印之前先用手機實際掃一次。',

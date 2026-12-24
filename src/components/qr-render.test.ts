@@ -1,8 +1,8 @@
 /**
  * 預覽框與縮圖照真的 qr-code-styling 跑（不 mock）。這幾件事只有真的套件才測得出來：
  *
- * - 套件只會往「最後 append 的那個元素」畫；update() 先清空它、畫好再放回同一個元素。
- *   容器被 v-if 換掉，新容器就一直是空的（v1.7.0 以前，超過容量再改短，預覽框空白、縮圖卻有圖）。
+ * - 圖要放進目前的容器。容器被 v-if 換掉，新容器就一直是空的（v1.7.0 以前，超過容量再改短，預覽框空白、縮圖卻有圖）。
+ * - 每次變動都換一個新的物件：取消漸層、移除 LOGO 之後不留舊值，舊的那一輪慢慢畫完也碰不到新的圖。
  * - 建構子會馬上畫一次，內容塞不下就丟 'code length overflow'。縮圖在超過容量時才掛上，
  *   以前會在 onMounted 丟例外、之後永遠是空的。
  * - 縮圖在預覽列收著（打字、鍵盤開著）時不重畫，出現時才補畫一次。
@@ -71,6 +71,60 @@ describe('useQrCode 的容器換掉時', () => {
     which.value = 'b'
     await flushPromises()
     expect(w.find('[data-test="b"] canvas').exists()).toBe(true)
+  })
+})
+
+describe('外觀改了再改回來', () => {
+  const png = 'data:image/png;base64,AAAA'
+  /** 用 svg 畫，圖樣看得到；id 帶流水號，比之前拿掉 */
+  async function mountSvg(style: typeof qrStyle) {
+    const current = ref(style)
+    let api!: ReturnType<typeof useQrCode>
+    const Host = defineComponent({
+      setup() { api = useQrCode(ref('https://example.com'), current, 'svg'); return () => h('div', { ref: api.container }) },
+    })
+    const w = mount(Host)
+    await flushPromises()
+    const svg = () => {
+      const all = w.element.querySelectorAll('svg')
+      expect(all).toHaveLength(1)
+      return all[0]!.outerHTML.replace(/-\d+(?=["')])/g, '')
+    }
+    return { svg, set: async (s: typeof qrStyle) => { current.value = s; await flushPromises() } }
+  }
+
+  it('取消漸層：跟從來沒勾過一模一樣，之後改方塊顏色也有作用', async () => {
+    const { svg, set } = await mountSvg(qrStyle)
+    const plain = svg()
+    await set({ ...qrStyle, useGradient: true })
+    expect(svg()).toContain('linearGradient')
+    await set(qrStyle)
+    expect(svg()).toBe(plain)
+    await set({ ...qrStyle, dotColor: '#0b6e4f' })
+    expect(svg()).toContain('#0b6e4f')
+  })
+
+  it('移除 LOGO：跟從來沒放過一模一樣；慢的那張 LOGO 後來才載入，也不會蓋回來', async () => {
+    const images: { onload: (() => void) | null; width: number; height: number }[] = []
+    const Real = window.Image
+    // happy-dom 不會真的載入圖片：由測試決定什麼時候載完
+    vi.stubGlobal('Image', class { onload = null; onerror = null; width = 40; height = 40; src = ''; constructor() { images.push(this) } })
+    window.Image = globalThis.Image
+    try {
+      const { svg, set } = await mountSvg(qrStyle)
+      const plain = svg()
+      await set({ ...qrStyle, logoDataUrl: png })
+      expect(images).toHaveLength(1)
+      await set(qrStyle)
+      expect(svg()).toBe(plain)
+      images[0]!.onload?.()
+      await flushPromises()
+      expect(svg()).toBe(plain)
+      expect(svg()).not.toContain('<image')
+    } finally {
+      vi.unstubAllGlobals()
+      window.Image = Real
+    }
   })
 })
 

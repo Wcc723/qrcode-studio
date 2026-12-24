@@ -8,16 +8,15 @@ import StylePanel from './StylePanel.vue'
 import { COPY_MESSAGES, SIZE_ERROR } from '@/composables/useQrCode'
 import { defaultStyle } from '@/types'
 
-// 記下每個 QR Code 物件的畫法、重畫次數與下載呼叫：預覽框（canvas）與手機預覽列的縮圖（svg）各一份
-type Made = { type: string; download: (...a: unknown[]) => unknown; updates: number }
+// 記下每個 QR Code 物件的畫法與下載呼叫：預覽框畫 canvas、手機預覽列的縮圖畫 svg，每次變動各建一個新的
+type Made = { type: string; download: (...a: unknown[]) => unknown }
 const qr = vi.hoisted(() => ({ made: [] as Made[] }))
 vi.mock('qr-code-styling', () => ({
   default: class {
     download = vi.fn()
     rec: Made
-    constructor(o: { type: string }) { this.rec = { type: o.type, download: this.download, updates: 0 }; qr.made.push(this.rec) }
+    constructor(o: { type: string }) { this.rec = { type: o.type, download: this.download }; qr.made.push(this.rec) }
     append() {}
-    update() { this.rec.updates++ }
     async getRawData() { return new Blob(['png'], { type: 'image/png' }) }
   },
 }))
@@ -30,6 +29,21 @@ describe('GeneratorTool', () => {
   it('預設 url 類型', () => {
     const wrapper = mount(GeneratorTool, { props: { defaultType: 'url' } })
     expect(wrapper.find('input[type="url"]').exists()).toBe(true)
+  })
+  it('再按一次已經選著的類型：內容、預覽與下載都不變；換到別種才清掉', async () => {
+    const wrapper = mount(GeneratorTool, { props: { defaultType: 'url' } })
+    await wrapper.find('input[type="url"]').setValue('https://example.com')
+    await flushPromises()
+    const tab = (name: string) => wrapper.findAll('button').find(b => b.text() === name)!
+    await tab('網址').trigger('click')
+    await flushPromises()
+    expect(wrapper.find<HTMLInputElement>('input[type="url"]').element.value).toBe('https://example.com')
+    expect(wrapper.findComponent(QrPreview).props('data')).toBe('https://example.com')
+    expect(wrapper.find('[data-test="dl-png"]').attributes('disabled')).toBeUndefined()
+    await tab('純文字').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(QrPreview).props('data')).toBe('')
+    expect(wrapper.find('[data-test="dl-png"]').attributes('disabled')).toBeDefined()
   })
   it('超過容量時下載按鈕應停用', async () => {
     const wrapper = mount(GeneratorTool, { props: { defaultType: 'text' } })
@@ -226,11 +240,11 @@ describe('手機底部預覽列（#11）', () => {
     io.below(true)
     await w.find('input[type="url"]').setValue('https://example.com')
     await flushPromises()
-    expect(qr.made.map((m) => m.type).sort()).toEqual(['canvas', 'svg'])
+    expect(new Set(qr.made.map((m) => m.type))).toEqual(new Set(['canvas', 'svg']))
     await w.find('[data-test="dock-png"]').trigger('click')
     await flushPromises()
-    const canvas = qr.made.find((m) => m.type === 'canvas')!
-    const svg = qr.made.find((m) => m.type === 'svg')!
+    const canvas = qr.made.findLast((m) => m.type === 'canvas')! // 最後畫的那一份
+    const svg = qr.made.findLast((m) => m.type === 'svg')!
     expect(canvas.download).toHaveBeenCalledWith({ name: 'qrcode', extension: 'png' })
     expect(svg.download).not.toHaveBeenCalled()
   })
@@ -274,18 +288,16 @@ describe('手機底部預覽列（#11）', () => {
     await flushPromises()
     expect(dockShown(w)).toBe(false)
     expect(qr.made.filter((m) => m.type === 'svg')).toHaveLength(0)
-    const canvas = qr.made.find((m) => m.type === 'canvas')!
-    expect(canvas.updates).toBeGreaterThanOrEqual(5) // 預覽框照常跟著每個字畫
+    expect(qr.made.filter((m) => m.type === 'canvas').length).toBeGreaterThanOrEqual(5) // 預覽框照常跟著每個字畫
 
     io.below(true)
     await flushPromises()
     expect(dockShown(w)).toBe(true)
-    const svg = qr.made.filter((m) => m.type === 'svg')
-    expect(svg).toHaveLength(1)
-    expect(svg[0].updates).toBe(0) // 建一次就畫好，沒有多畫
+    const thumbs = () => qr.made.filter((m) => m.type === 'svg').length
+    expect(thumbs()).toBe(1) // 只畫一次，沒有多畫
     await w.find('textarea').setValue('hello!')
     await nextTick()
-    expect(svg[0].updates).toBe(1) // 出現之後照常跟著內容變
+    expect(thumbs()).toBe(2) // 出現之後照常跟著內容變
   })
 
   it('輸入的內容不會落到網址或瀏覽器儲存空間', async () => {

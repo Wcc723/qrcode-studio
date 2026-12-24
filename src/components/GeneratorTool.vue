@@ -48,7 +48,13 @@ const activeInput = computed(() => inputComponents[current.value])
 const overCapacity = computed(() => !!payload.value && exceedsQrCapacity(payload.value, style.value.errorCorrectionLevel))
 /** 沒有內容、超過容量、圖片放不下內容加四周留白時（預覽框會顯示原因），下載與複製都停用，不要按了沒反應 */
 const unavailable = computed(() => !payload.value || overCapacity.value || !qrGeometry(payload.value, style.value))
-function onType(t: QrType) { current.value = t; payload.value = ''; initial.value = undefined }
+function onType(type: QrType) {
+  // 按到已經選著的那一種：欄位不會重建，內容還在，不能只把預覽清掉
+  if (type === current.value) return
+  current.value = type
+  payload.value = ''
+  initial.value = undefined
+}
 function download(ext: 'png' | 'svg' | 'jpeg') { previewRef.value?.download(ext) }
 
 // 複製的結果一定要讓人看到：成功時按鈕暫時改成「已複製」，失敗時說明改用下載 PNG。

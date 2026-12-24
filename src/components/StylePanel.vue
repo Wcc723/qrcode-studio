@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import type { QrStyleOptions, ErrorCorrectionLevel } from '@/types'
 import HelpTip from './HelpTip.vue'
 import { useUiCopy } from '@/locales/ui'
@@ -31,12 +31,44 @@ const ecLevel = computed({
   set: (v: ErrorCorrectionLevel) => patch({ errorCorrectionLevel: v }),
 })
 
+const logoInput = ref<HTMLInputElement | null>(null)
+const logoUnreadable = ref(false)
+/** 讀檔是非同步的：讀到一半又選了別張、或按了移除，舊的那次就不算 */
+let logoSeq = 0
+/** 清空檔案欄，不然再選同一個檔不會有 change 事件，看起來像沒反應 */
+function clearLogoInput() { if (logoInput.value) logoInput.value.value = '' }
+
+/**
+ * 先確認瀏覽器打得開這張圖才放上去：套件載入 LOGO 只等 onload，打不開的圖（電腦上的 HEIC、壞掉的檔）
+ * 會讓預覽一直空白、下載沒有反應。打不開就不放（原本有的 LOGO 留著），在檔案欄下面說明。
+ */
 function onLogo(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
+  const seq = ++logoSeq
+  logoUnreadable.value = false
+  const fail = () => {
+    if (seq !== logoSeq) return
+    logoUnreadable.value = true
+    clearLogoInput()
+  }
   const reader = new FileReader()
-  reader.onload = () => patch({ logoDataUrl: String(reader.result), errorCorrectionLevel: 'H' })
+  reader.onerror = fail
+  reader.onload = () => {
+    const url = String(reader.result)
+    const img = new Image()
+    img.onerror = fail
+    img.onload = () => { if (seq === logoSeq) patch({ logoDataUrl: url, errorCorrectionLevel: 'H' }) }
+    img.src = url
+  }
   reader.readAsDataURL(file)
+}
+
+function removeLogo() {
+  logoSeq++
+  logoUnreadable.value = false
+  clearLogoInput()
+  patch({ logoDataUrl: null })
 }
 
 const ecLevels: ErrorCorrectionLevel[] = ['L', 'M', 'Q', 'H']
@@ -75,8 +107,9 @@ const ecLabel = t.ecLabel
         <p>{{ t.logoHelp }}</p>
         <p>{{ t.logoHelp2 }}</p>
       </HelpTip>
-      <input :id="`${uid}-logo`" type="file" accept="image/*" :aria-describedby="`${uid}-logo-help`" class="block mt-1.5 text-sm text-muted file:(mr-2 px-4 py-2 min-h-11 rounded-xl border border-dashed border-link bg-white font-700 text-link-700 cursor-pointer)" @change="onLogo" />
-      <button v-if="modelValue.logoDataUrl" type="button" class="chip bg-white mt-2 hover:bg-pop-pink transition" @click="patch({ logoDataUrl: null })"><span class="i-lucide-x" aria-hidden="true" />{{ t.removeLogo }}</button>
+      <input :id="`${uid}-logo`" ref="logoInput" data-test="logo" type="file" accept="image/*" :aria-describedby="`${uid}-logo-help`" class="block mt-1.5 text-sm text-muted file:(mr-2 px-4 py-2 min-h-11 rounded-xl border border-dashed border-link bg-white font-700 text-link-700 cursor-pointer)" @change="onLogo" />
+      <p v-if="logoUnreadable" role="alert" data-test="logo-unreadable" class="text-sm text-rose-600 font-600 mt-1.5">{{ t.logoUnreadable }}</p>
+      <button v-if="modelValue.logoDataUrl" type="button" data-test="remove-logo" class="chip bg-white mt-2 hover:bg-pop-pink transition" @click="removeLogo"><span class="i-lucide-x" aria-hidden="true" />{{ t.removeLogo }}</button>
     </div>
 
     <div>
