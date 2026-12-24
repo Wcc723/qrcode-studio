@@ -19,6 +19,9 @@
 - **Code 39 的 $ / + % 一律提醒，不擋下載。** 掃描器會把它們跟下一個字合起來讀（`A/B` 讀成 `A"`），批次一次印幾百張，
   不講就是整批讀錯。判斷用 `src/pure/validateBarcode.ts` 的 `CODE39_SHIFT_CHARS`，條碼產生器與批次共用；提醒在「檢查結果」
   （`data-test="batch-code39-shift"`），`helpNotes.test.ts` 鎖它看得到，`readback.test.ts` 鎖讀回值真的會變。
+- **本來就帶著檢查碼的號碼要提醒，不擋下載。** 12 位的 UPC-A 貼成 EAN-13、或 UPC-A 開頭的 0 被 Excel 拿掉只剩 11 位，都會被當成
+  還沒算檢查碼再補一位，整批印成別的號碼。判斷用 `validateBarcode.ts` 的 `hadCheckDigitAlready`，條碼產生器與批次共用；
+  隨便一組號碼有十分之一會剛好符合，所以批次要過半的列符合才提醒（`data-test="batch-had-check-digit"`）。
 - **靜區與畫法**：見 `docs/quiet-zone.md` 的「批次產生」。PNG 的畫法（`src/pure/raster.ts`）與條碼產生器的單張下載共用。
   `src/pure/batch/readback.test.ts` 把每種碼制的 SVG 與 PNG 用自架的 zxing-wasm 讀回來，改編碼、留白或畫法時要綠。
 
@@ -41,7 +44,7 @@
   與 WebKit 約 4 秒排好；要調高先在兩邊實測。
 - **每格的排法**（`labelContent.ts`）：QR Code 依格子形狀決定字放右邊或下面（只看形狀，同一張紙每格一致），一維條碼在上、
   號碼與字在下。字依長度縮小，最小 6 pt，再放不下就截斷補「…」，畫面上列出是哪幾列。
-- **放不下能掃的大小就擋下**：一維條碼最細的線（窄條）低於下限（EAN 標準尺寸的 80%、Code 128 與 Code 39 0.19 mm、ITF-14 0.264 mm）、
+- **放不下能掃的大小就擋下**：一維條碼最細的線（窄條）低於下限（EAN 與 UPC-A 標準尺寸的 80%、Code 128 與 Code 39 0.19 mm、ITF-14 0.264 mm）、
   條高低於 5 mm、QR Code 小方塊低於 0.2 mm 時停用「列印標籤」並說明原因，那幾格的碼與字也不畫進列印區（用 Ctrl＋P 繞過按鈕也印不出來，
   螢幕上標出原因）；偏細（Code 128 低於 0.25 mm、ITF-14 低於 0.495 mm、QR Code 低於 0.3 mm）只提醒。對位測試頁不受影響。
 - **全版切割與貼著紙邊的型號**：最外圈的格子，碼與字縮進離紙邊 5 mm 以內（預設開，關掉時改成提醒）。

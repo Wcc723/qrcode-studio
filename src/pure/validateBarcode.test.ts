@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  validateBarcode, gtinCheckDigit, ean13CheckDigit, ean8CheckDigit, itf14CheckDigit,
+  validateBarcode, gtinCheckDigit, hadCheckDigitAlready, ean13CheckDigit, ean8CheckDigit, itf14CheckDigit,
   code39CheckChar, CODE39_CHARSET, CODE39_MAX_LENGTH, CODE128_MAX_LENGTH,
 } from './validateBarcode'
 
@@ -129,6 +129,43 @@ describe('validateBarcode / ean8', () => {
       'EAN-8 只能輸入數字 0 到 9。不支援的字元：「A」。'))
   })
   it('空字串報空值錯', () => { expect(validateBarcode('ean8', '')).toEqual(err('empty', '請輸入條碼內容。')) })
+})
+
+describe('validateBarcode / upca', () => {
+  // 614141 開頭的四組是 GS1 General Specifications（Release 26.0）裡的 GTIN-12 範例
+  it.each(['614141123452', '614141234561', '614141345670', '614141456789', '036000291452'])('%s：12 位驗證、11 位補碼，結果一樣', (v) => {
+    expect(validateBarcode('upca', v)).toEqual(ok(v))
+    expect(validateBarcode('upca', v.slice(0, 11))).toEqual(ok(v, true))
+    // 跟前面加 0 的 EAN-13 是同一個檢查碼
+    expect(validateBarcode('ean13', `0${v}`)).toEqual(ok(`0${v}`))
+  })
+  it('去掉空白與連字號：0 36000 29145 2', () => {
+    expect(validateBarcode('upca', '0 36000 29145 2')).toEqual(ok('036000291452'))
+    expect(validateBarcode('upca', '0-36000-29145-2')).toEqual(ok('036000291452'))
+  })
+  it('最後一位改成其他九個數字都會擋下', () => {
+    for (let d = 0; d < 10; d++) expect(validateBarcode('upca', `61414112345${d}`).ok, String(d)).toBe(d === 2)
+  })
+  it('13 位、10 位與夾了英文都會說明原因', () => {
+    expect(validateBarcode('upca', '4710088331236')).toEqual(err('length', 'UPC-A 需要 11 位數字（工具會自動補上檢查碼）或 12 位完整條碼。目前有 13 位。'))
+    expect(validateBarcode('upca', '6141411234').code).toBe('length')
+    expect(validateBarcode('upca', '61414112345O').code).toBe('charset')
+  })
+})
+
+describe('hadCheckDigitAlready：補碼之前，最後一位是不是本來就是檢查碼', () => {
+  const appended = (sym: 'ean13' | 'upca', raw: string) => hadCheckDigitAlready(validateBarcode(sym, raw).normalized!)
+  it('12 位的 UPC-A 打進 EAN-13', () => {
+    expect(appended('ean13', '614141123452')).toBe(true)
+    expect(appended('ean13', '614141123453')).toBe(false)
+    expect(appended('ean13', '471008833123')).toBe(false)
+  })
+  it('UPC-A 開頭的 0 不見了，剩 11 位', () => {
+    expect(appended('upca', '36000291452')).toBe(true)
+    expect(appended('upca', '61414123456')).toBe(false)
+    // 十分之一的巧合：GS1 的範例 61414112345 還沒補碼，最後一位也剛好符合。所以只提醒、不擋
+    expect(appended('upca', '61414112345')).toBe(true)
+  })
 })
 
 describe('validateBarcode / itf14', () => {

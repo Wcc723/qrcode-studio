@@ -20,11 +20,12 @@ const BASE: Omit<SymbologyMeta, 'rule' | 'about'>[] = [
   { id: 'code128', label: 'Code 128', numericOnly: false, maxLen: CODE128_MAX_LENGTH, placeholder: 'ABC-12345' },
   { id: 'ean13', label: 'EAN-13', numericOnly: true, maxLen: 20, placeholder: '4710088331236' },
   { id: 'ean8', label: 'EAN-8', numericOnly: true, maxLen: 14, placeholder: '55123457' },
+  { id: 'upca', label: 'UPC-A', numericOnly: true, maxLen: 20, placeholder: '614141000036' },
   { id: 'code39', label: 'Code 39', numericOnly: false, maxLen: CODE39_MAX_LENGTH, placeholder: 'ABC-1234' },
   { id: 'itf14', label: 'ITF-14', numericOnly: true, maxLen: 20, placeholder: '15400141288763' },
 ]
 
-/** 某個語言的五種碼制（順序就是畫面上的順序） */
+/** 某個語言的六種碼制（順序就是畫面上的順序） */
 export function symbologiesFor(locale: Locale): SymbologyMeta[] {
   return BASE.map(s => ({ ...s, ...symbologyText[locale][s.id] }))
 }

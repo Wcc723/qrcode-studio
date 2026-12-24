@@ -68,7 +68,11 @@ async function readOne(pixels: Pixels) {
   return { format: toScanFormat(results[0]!.format, results[0]!.text), text: results[0]!.text, bytes: results[0]!.bytes }
 }
 
-const expectedFormat = (s: BatchSymbology) => (s === 'qr' ? 'qrcode' : s)
+/** 掃描器會讀出什麼。UPC-A 的直條跟 0 開頭的 EAN-13 一模一樣，解碼器一律回 EAN-13 與補了 0 的 13 位 */
+function expectedRead(s: BatchSymbology, normalized: string) {
+  if (s === 'upca') return { format: 'ean13', text: `0${normalized}` }
+  return { format: s === 'qr' ? 'qrcode' : s, text: normalized }
+}
 
 /** 照 production 的流程：檢查 → 檔名 → SVG 檔進 ZIP → 從 ZIP 讀回來 */
 function zipOfSvgs(rows: ReadyRow[], settings: ArtifactSettings) {
@@ -84,6 +88,7 @@ const CASES: { symbology: BatchSymbology; lines: string[]; template?: string }[]
   { symbology: 'code128', lines: ['TP-2026-0001', 'abc 123', '1234567890'] },
   { symbology: 'ean13', lines: ['200000000001', '4710088331236'] },
   { symbology: 'ean8', lines: ['5512345', '96385074'] },
+  { symbology: 'upca', lines: ['61414112345', '614141234561', '0 36000 29145 2'] },
   { symbology: 'code39', lines: ['ab-12', 'TP 0001'] },
   { symbology: 'itf14', lines: ['1540014128876', '15400141288763'] },
 ]
@@ -103,8 +108,7 @@ describe('批次產物回讀：每種碼制的 SVG 與 PNG 都讀得回原本的
       expect(files).toHaveLength(ready.length)
       for (const [i, f] of files.entries()) {
         const got = await readOne(await svgPixels(f.data, c.symbology === 'qr' ? 72 : 400))
-        expect(got.format).toBe(expectedFormat(c.symbology))
-        expect(got.text).toBe(ready[i]!.normalized)
+        expect(got).toMatchObject(expectedRead(c.symbology, ready[i]!.normalized))
       }
     }, 30_000)
 
@@ -112,12 +116,27 @@ describe('批次產物回讀：每種碼制的 SVG 與 PNG 都讀得回原本的
       for (const r of ready) {
         const plan = artifactPlan(r.normalized, settings)!
         const got = await readOne(rasterize(plan))
-        expect(got.format).toBe(expectedFormat(c.symbology))
-        expect(got.text).toBe(r.normalized)
+        expect(got).toMatchObject(expectedRead(c.symbology, r.normalized))
         if (c.symbology === 'qr') expect(Buffer.from(got.bytes).equals(Buffer.from(new TextEncoder().encode(r.normalized)))).toBe(true)
       }
     }, 30_000)
   }
+
+  it('UPC-A 隨機 200 組：只開 UPC-A 的解碼器認得出 UPC-A，12 位與檢查碼都對', async () => {
+    const zxing = await loadZXingReader(offlineOverrides)
+    // 固定種子的亂數，失敗時重跑得到同一批號碼
+    let seed = 20261224
+    const next = () => (seed = (seed * 48271) % 2147483647)
+    const lines = Array.from({ length: 200 }, () => Array.from({ length: 11 }, () => next() % 10).join(''))
+    const ready = checkRows(rowsFromLines(lines.join('\n')), { symbology: 'upca', ec: 'M', template: '' }).filter((r): r is ReadyRow => r.ok)
+    expect(ready).toHaveLength(200)
+    for (const [i, r] of ready.entries()) {
+      const pixels = rasterize(artifactPlan(r.normalized, { symbology: 'upca', ec: 'M', qrSize: 600, barcodeScale: 2 })!)
+      const results = await zxing.readBarcodes(pixels as unknown as ImageData, { ...READER_OPTIONS, formats: ['UPCA'] })
+      expect(results.map(x => [x.format, x.text])).toEqual([['UPCA', `0${r.normalized}`]])
+      expect(r.normalized.slice(0, 11)).toBe(lines[i])
+    }
+  }, 60_000)
 
   it('網址範本代入後的網址解得回轉碼後的樣子', () => {
     const rows = checkRows(rowsFromLines('財產 筆電/03'), { symbology: 'qr', ec: 'M', template: 'https://example.com/asset/{編號}' })

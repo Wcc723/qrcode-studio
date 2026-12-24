@@ -6,7 +6,7 @@
  */
 import type { Locale } from '../i18n/locale'
 
-export type BarcodeSymbology = 'code128' | 'ean13' | 'ean8' | 'code39' | 'itf14'
+export type BarcodeSymbology = 'code128' | 'ean13' | 'ean8' | 'upca' | 'code39' | 'itf14'
 export type BarcodeErrorCode = 'empty' | 'length' | 'charset' | 'checkDigit' | 'code39Star'
 
 export interface BarcodeValidation {
@@ -86,7 +86,8 @@ const MESSAGES: Record<Locale, BarcodeMessages> = {
  *
  * 從右往左寫是刻意的：這樣就與資料位數的奇偶無關，不會踩到
  * 「EAN-13 最左位權重是 1，而 EAN-8／ITF-14 是 3」那個 off-by-one。
- * 該差異只是位數奇偶的結果（EAN-13 有 12 位，EAN-8 有 7 位，ITF-14 有 13 位）。
+ * 該差異只是位數奇偶的結果（EAN-13 有 12 位，EAN-8 有 7 位，UPC-A 有 11 位，ITF-14 有 13 位）。
+ * 公式：GS1 General Specifications Release 26.0（2026 年 1 月）7.9.1 節，各種長度共用同一條（2026-12-24 查核）。
  */
 export function gtinCheckDigit(dataDigits: string): string {
   let sum = 0
@@ -100,6 +101,17 @@ export function gtinCheckDigit(dataDigits: string): string {
 export function ean13CheckDigit(first12: string): string { return gtinCheckDigit(first12) }
 export function ean8CheckDigit(first7: string): string { return gtinCheckDigit(first7) }
 export function itf14CheckDigit(first13: string): string { return gtinCheckDigit(first13) }
+
+/**
+ * 補完檢查碼的號碼，補之前那一串的最後一位是不是本來就是檢查碼。是的話，多半是選錯類型或少了開頭的 0：
+ * - EAN-13 只輸入 12 位：那 12 位本身就是完整的 UPC-A，再補一位會變成別的號碼
+ * - UPC-A 只輸入 11 位：原本是 0 開頭的 12 位，開頭的 0 被 Excel 拿掉了
+ * 前面加 0 不影響檢查碼，所以兩種情況是同一個算式。隨便一組號碼也有十分之一會剛好符合，只能提醒、不能擋。
+ */
+export function hadCheckDigitAlready(completed: string): boolean {
+  const typed = completed.slice(0, -1)
+  return typed.length > 1 && gtinCheckDigit(typed.slice(0, -1)) === typed.slice(-1)
+}
 
 /** Code 39 的 mod-43 檢查字元。標準定為選用，本工具預設不啟用。 */
 export function code39CheckChar(data: string): string {
@@ -130,9 +142,10 @@ const pass = (normalized: string, appendedCheckDigit: boolean): BarcodeValidatio
   ({ ok: true, normalized, appendedCheckDigit })
 
 interface GtinConfig { name: string; dataLen: number }
-const GTIN: Record<'ean13' | 'ean8' | 'itf14', GtinConfig> = {
+const GTIN: Record<'ean13' | 'ean8' | 'upca' | 'itf14', GtinConfig> = {
   ean13: { name: 'EAN-13', dataLen: 12 },
   ean8: { name: 'EAN-8', dataLen: 7 },
+  upca: { name: 'UPC-A', dataLen: 11 },
   itf14: { name: 'ITF-14', dataLen: 13 },
 }
 

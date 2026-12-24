@@ -44,6 +44,33 @@ describe('encodeBarcode 黃金向量（已用 ZXing 解碼器回讀驗證）', (
   })
 })
 
+describe('UPC-A', () => {
+  // GS1 General Specifications 5.2.2.3：起始 101、左 6 位（字集 A）、中央 01010、右 6 位（字集 C）、結束 101。
+  // 這裡照規格另外拼一次，不經過 ean13() 的奇偶表。
+  const A = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+  const C = A.map(s => [...s].map(b => (b === '1' ? '0' : '1')).join(''))
+  const bySpec = (d: string) => `101${[...d.slice(0, 6)].map(n => A[+n]).join('')}01010${[...d.slice(6)].map(n => C[+n]).join('')}101`
+
+  // 規格書裡的 GTIN-12 範例（614141 是 GS1 自己拿來示範的廠商代碼）加上 0 開頭的號碼
+  for (const v of ['614141123452', '614141234561', '614141345670', '614141456789', '036000291452', '000000000000', '999999999993']) {
+    it(`${v} 的條紋照規格排，跟前面加 0 的 EAN-13 一模一樣`, () => {
+      const p = encodeBarcode('upca', v)
+      expect(p.bits).toBe(bySpec(v))
+      expect(p.bits).toBe(encodeBarcode('ean13', `0${v}`).bits)
+      expect(p.text).toBe(v)
+    })
+  }
+  it('左右靜區各 9，含靜區共 113 模組、標稱 37.29 mm', () => {
+    const p = encodeBarcode('upca', '614141123452')
+    expect([p.quietLeft, p.bits.length, p.quietRight]).toEqual([9, 95, 9])
+    expect(barcodeToSvg(p, { physicalUnits: true })).toContain('width="37.29mm"')
+  })
+  it('給 11 位或 13 位會拋錯', () => {
+    expect(() => encodeBarcode('upca', '61414112345')).toThrow(BarcodeEncodeError)
+    expect(() => encodeBarcode('upca', '0614141123452')).toThrow(BarcodeEncodeError)
+  })
+})
+
 describe('模組數符合各規範公式', () => {
   it('EAN-13 本體固定 95 模組', () => {
     expect(encodeBarcode('ean13', '5449000000996').bits.length).toBe(95)

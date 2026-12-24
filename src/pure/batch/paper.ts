@@ -95,19 +95,19 @@ export const SIDE_MIN_TEXT_MM = 15
 
 /**
  * 一維條碼最細那條線（窄條，X 尺寸）的寬度下限：低於這個就擋下，不輸出掃不到的標籤。
- * EAN-13、EAN-8 是標準尺寸 0.33 mm 的 80%（GS1 允許的最小倍率）；Code 128、Code 39 是一般掃描槍
+ * EAN-13、EAN-8、UPC-A 是標準尺寸 0.33 mm 的 80%（GS1 允許的最小倍率）；Code 128、Code 39 是一般掃描槍
  * 讀得穩的 0.19 mm（7.5 mil）；ITF-14 照最小倍率 0.264 mm 擋下，物流外箱另外提醒。
  */
 export const BARCODE_MIN_X_MM: Record<BarcodeSymbology, number> = {
-  ean13: 0.264, ean8: 0.264, code128: 0.19, code39: 0.19, itf14: 0.264,
+  ean13: 0.264, ean8: 0.264, upca: 0.264, code128: 0.19, code39: 0.19, itf14: 0.264,
 }
 /** 低於這個寬度只提醒：Code 128、Code 39 建議 0.25 mm（10 mil）以上；ITF-14 物流外箱建議 0.495 mm 以上 */
 export const BARCODE_WARN_X_MM: Partial<Record<BarcodeSymbology, number>> = {
   code128: 0.25, code39: 0.25, itf14: 0.495,
 }
-/** 窄條寬度的上限：EAN 是標準尺寸的 200%，ITF-14 是標準尺寸；大格子裡不把條碼放得過大 */
+/** 窄條寬度的上限：EAN 與 UPC-A 是標準尺寸的 200%，ITF-14 是標準尺寸；大格子裡不把條碼放得過大 */
 export const BARCODE_MAX_X_MM: Record<BarcodeSymbology, number> = {
-  ean13: 0.66, ean8: 0.66, code128: 0.5, code39: 0.5, itf14: 1.016,
+  ean13: 0.66, ean8: 0.66, upca: 0.66, code128: 0.5, code39: 0.5, itf14: 1.016,
 }
 /** 條高的下限：太矮的條碼掃描時要對得很準 */
 export const BARCODE_MIN_BAR_HEIGHT_MM = 5

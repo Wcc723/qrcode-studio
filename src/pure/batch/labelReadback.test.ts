@@ -38,6 +38,8 @@ const CASES: Case[] = [
   { sheet: 'herwood-L3464', cell: 4, symbology: 'ean13', value: '4710088331236', lines: ['店內商品'] },
   { sheet: 'herwood-C3070', cell: 0, symbology: 'qr', value: 'https://example.com/asset/TP-0001', lines: ['TP-0001', '投影機'] },
   { sheet: 'herwood-C3070', cell: 29, symbology: 'ean13', value: '2000000000015', lines: [] },
+  { sheet: 'herwood-L3464', cell: 4, symbology: 'upca', value: '614141123452', lines: ['出口商品'] },
+  { sheet: 'herwood-C3070', cell: 29, symbology: 'upca', value: '036000291452', lines: [] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'qr', value: 'https://example.com/a/1', lines: ['A-0001'] },
   { sheet: 'longder-LD-8101', cell: 8, symbology: 'code128', value: 'A001', lines: [] },
   { sheet: 'herwood-L1748', cell: 0, symbology: 'code128', value: 'TP-0001', lines: ['筆記型電腦'] },
@@ -88,7 +90,8 @@ describe(`標籤上的碼以 ${PRINTER_DPI} dpi 光柵化後讀得回來`, () =>
     const { svg, layout } = cellSvg(c)
     const got = await decode(svg)
     expect(got, `模組 ${layout.moduleMm} mm`).toHaveLength(1)
-    expect(got[0]!.format).toBe(c.symbology === 'qr' ? 'qrcode' : c.symbology)
-    expect(got[0]!.text).toBe(c.value)
+    // UPC-A 的直條跟 0 開頭的 EAN-13 一模一樣，解碼器一律回 EAN-13 與補了 0 的 13 位
+    const expected = c.symbology === 'upca' ? ['ean13', `0${c.value}`] : [c.symbology === 'qr' ? 'qrcode' : c.symbology, c.value]
+    expect([got[0]!.format, got[0]!.text]).toEqual(expected)
   }, 30_000)
 })

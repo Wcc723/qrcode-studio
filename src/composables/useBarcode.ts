@@ -1,6 +1,6 @@
 import { ref, computed, watch, onBeforeUnmount, type Ref } from 'vue'
 import type { BarcodeSymbology } from '@/pure/validateBarcode'
-import { validateBarcode, CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
+import { validateBarcode, hadCheckDigitAlready, CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
 import { encodeBarcode, barcodeToSvg, barcodeGeometry, barcodeDownloadSvg } from '@/pure/encodeBarcode'
 import { symbologyMapFor } from '@/config/symbologies'
 import type { Locale } from '@/i18n/locale'
@@ -38,6 +38,10 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
     const parts: string[] = []
     if (v.appendedCheckDigit) {
       parts.push(t.appended(v.normalized!.slice(-1), v.normalized!))
+      if (hadCheckDigitAlready(v.normalized!)) {
+        if (sym.value === 'ean13') parts.push(t.maybeUpca)
+        if (sym.value === 'upca') parts.push(t.maybeLostZero)
+      }
     }
     if (sym.value === 'code39' && CODE39_SHIFT_CHARS.test(v.normalized!)) {
       parts.push(t.code39Shift)

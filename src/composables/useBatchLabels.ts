@@ -115,7 +115,7 @@ interface CodeInfo {
 
 const URLISH = /^[a-z][a-z0-9+.-]*:/i
 const SYMBOLOGY_LABEL: Record<BatchSymbology, string> = {
-  qr: 'QR Code', code128: 'Code 128', ean13: 'EAN-13', ean8: 'EAN-8', code39: 'Code 39', itf14: 'ITF-14',
+  qr: 'QR Code', code128: 'Code 128', ean13: 'EAN-13', ean8: 'EAN-8', upca: 'UPC-A', code39: 'Code 39', itf14: 'ITF-14',
 }
 
 /** 掛載後才有的量字函式：canvas 的 measureText（跟預覽、列印同一個字型）；沒有 canvas 時回 null */
@@ -360,7 +360,7 @@ export function useBatchLabels(src: LabelSourceRefs, opts: LabelOptions = {}) {
     if (p.has('no-room')) out.push({ id: 'no-room', level: 'block', text: n.noRoom(which('no-room')) })
     if (p.has('barcode-narrow')) {
       const minMm = sym === 'qr' ? 0 : BARCODE_MIN_X_MM[sym]
-      out.push({ id: 'barcode-narrow', level: 'block', text: n.narrow(which('barcode-narrow'), min('barcode-narrow'), symLabel, minMm, sym === 'ean13' || sym === 'ean8') })
+      out.push({ id: 'barcode-narrow', level: 'block', text: n.narrow(which('barcode-narrow'), min('barcode-narrow'), symLabel, minMm, sym === 'ean13' || sym === 'ean8' || sym === 'upca') })
     }
     if (p.has('barcode-short')) out.push({ id: 'barcode-short', level: 'block', text: n.short(which('barcode-short')) })
     if (p.has('qr-tiny')) out.push({ id: 'qr-tiny', level: 'block', text: n.qrTiny(which('qr-tiny'), min('qr-tiny')) })

@@ -79,6 +79,8 @@ export interface BatchCopy {
     duplicates: (n: number) => string
     sep: string
     appended: (n: number, digits: number) => string
+    maybeUpca: (n: number) => string
+    maybeLostZero: (n: number) => string
     storeCode: string
     code39Shift: (n: number) => string
     issueLine: (line: number, u: LineUnit) => string
@@ -219,6 +221,8 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       duplicates: n => `${formatCount(n)} 組內容重複`,
       sep: '、',
       appended: (n, digits) => `${formatCount(n)} 筆只有 ${digits} 位，已自動補上檢查碼，下面的預覽與檔名都是補好的完整號碼。`,
+      maybeUpca: n => `${formatCount(n)} 筆的 12 位數字本身就是完整的 UPC-A 號碼。如果清單是 UPC-A，請把碼的種類改成 UPC-A，不然會多補一位、變成別的號碼。`,
+      maybeLostZero: n => `${formatCount(n)} 筆的 11 位數字，最後一位看起來已經是檢查碼。如果原本是 0 開頭的 12 位（Excel 常把開頭的 0 拿掉），請把 0 補回去再產生，不然會變成別的號碼。`,
       storeCode: '20 到 29 開頭的 EAN-13 是店內碼，只在你自己的店裡有效，不能拿去通路上架；要上架請向 GS1 台灣申請正式的商品條碼。',
       code39Shift: n => `有 ${formatCount(n)} 筆內容含 $ / + % 這幾個符號，有些掃描器會把它們跟下一個字合在一起讀，讀出來可能跟你輸入的不一樣。要給機器讀取時，請先實際掃一張，或改用 Code 128。`,
       issueLine: (line, u) => `第 ${line} ${u.one}`,
@@ -357,6 +361,8 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       duplicates: n => `${formatCount(n)} ${n === 1 ? 'value appears' : 'values appear'} more than once`,
       sep: ', ',
       appended: (n, digits) => `${formatCount(n)} had only ${digits} digits, so the check digit was added. The preview and file names below use the complete numbers.`,
+      maybeUpca: n => `${formatCount(n)} of the 12-digit numbers are already complete UPC-A numbers. If this is a UPC-A list, switch the code type to UPC-A, or an extra digit turns them into different numbers.`,
+      maybeLostZero: n => `${formatCount(n)} of the 11-digit numbers already seem to end in a check digit. If they had 12 digits starting with 0 (Excel often drops a leading 0), put the 0 back first, or they become different numbers.`,
       storeCode: 'EAN-13 numbers starting with 20 to 29 are restricted circulation numbers: GS1 never issues them as product numbers (GTINs), and the GS1 office in each country decides how they may be used. Keep them inside your own business, not on products sold through retailers. For retail products, get official barcodes from GS1 US (or the GS1 office in your country).',
       code39Shift: n => `${formatCount(n)} contain $ / + % characters. Some scanners read them together with the next character, so what they read may not match your list. If a machine will read these, test-scan one first or switch to Code 128.`,
       issueLine: (line, u) => `${cap(u.one)} ${line}`,

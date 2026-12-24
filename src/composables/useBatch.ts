@@ -17,7 +17,7 @@ import {
 import { makeQrMatrix, qrPathData } from '@/pure/batch/qrMatrix'
 import { QUIET_ZONE_MODULES } from '@/pure/qrGeometry'
 import { barcodeGeometry, encodeBarcode, type BarcodeGeometry } from '@/pure/encodeBarcode'
-import { CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
+import { CODE39_SHIFT_CHARS, hadCheckDigitAlready } from '@/pure/validateBarcode'
 import { exportZip } from '@/utils/batch-export'
 import { saveBlob } from '@/utils/save-blob'
 import { trackBatchDownload } from '@/utils/batch-analytics'
@@ -131,6 +131,16 @@ export function useBatch(locale: Locale = 'zh-TW') {
   const failed = computed(() => checked.value.filter((r): r is FailedRow => !r.ok))
   const duplicates = computed(() => findDuplicates(checked.value))
   const appendedCount = computed(() => ready.value.filter(r => r.appendedCheckDigit).length)
+  /**
+   * 自動補檢查碼的那幾筆，過半本來就帶著檢查碼（hadCheckDigitAlready）：EAN-13 多半是整批貼成 UPC-A，
+   * UPC-A 多半是 Excel 把開頭的 0 拿掉了。整批印出去之前要講；單獨幾筆剛好符合（十分之一的機率）不提醒。
+   */
+  const hadCheckDigitCount = computed(() => {
+    if (symbology.value !== 'ean13' && symbology.value !== 'upca') return 0
+    const appended = ready.value.filter(r => r.appendedCheckDigit)
+    const n = appended.filter(r => hadCheckDigitAlready(r.normalized)).length
+    return n * 2 > appended.length ? n : 0
+  })
   /** EAN-13 的 20 到 29 開頭是店內碼 */
   const hasStoreCodes = computed(() =>
     symbology.value === 'ean13' && ready.value.some(r => /^2\d/.test(r.normalized)))
@@ -235,7 +245,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
     mode, lineUnit, pasteText, linesText, seq, hasHeader, contentCol, nameCol, linesName, seqName,
     template, symbology, ec, onError, output, format, qrSize, barcodeScale,
     table, headerIndex, headerCells, columns, sequence, sequenceShown, sourceRows, tooMany, linesLookTabular,
-    templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, code39ShiftCount, fileNames, blocker,
+    templateCheck, checked, ready, failed, duplicates, appendedCount, hadCheckDigitCount, hasStoreCodes, code39ShiftCount, fileNames, blocker,
     previewTiles, busy, progress, status, exportError, download, cancel,
   }
 }

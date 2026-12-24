@@ -132,7 +132,7 @@ const keepNote = computed(() => {
     <div v-else-if="outcome.status === 'unsupported'" data-test="scan-unsupported" class="card p-4">
       <p class="font-700 text-ink">讀到條碼了，但格式不在支援範圍</p>
       <p class="text-muted font-600 mt-2 leading-relaxed">
-        本工具支援 QR Code、Code 128、EAN-13、EAN-8、Code 39 與 ITF-14。
+        本工具支援 QR Code、Code 128、EAN-13、EAN-8、UPC-A、Code 39 與 ITF-14。
       </p>
     </div>
 

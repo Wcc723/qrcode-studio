@@ -16,6 +16,7 @@ const changelog = [
   { date: '2026 年 11 月 5 日', text: '改版成口袋工具家族的樣子：頁首加上「批次」與回口袋工具的連結，標題區與說明文章配上插圖，工具卡改成細框，PNG 下載鈕放大成主按鈕，英文版一起換；各頁的標題與搜尋結果說明也重新整理。' },
   { date: '2026 年 11 月 5 日', text: '手機版下方的說明變短：卡片改成兩、三欄的小卡，首頁教學先列三篇、其他收進「展開」，批次頁的標籤紙型號與對位說明收起來（選了印標籤紙會自動打開），頁尾的連結欄改成點標題展開。' },
   { date: '2026 年 12 月', text: '網址整理：拿掉英文版、常見問題頁與教學文章，頁首的語言切換一起拿掉；常用的幾題操作說明（動態 QR Code、使用次數、四周留白、掃不到的原因）搬到首頁的常見問題。' },
+  { date: '2026 年 12 月', text: '條碼產生器與批次產生新增 UPC-A：北美零售商品用的 12 位條碼，檢查碼自動算好；選錯類型或少了開頭的 0 時會提醒。' },
 ]
 
 useSeoHead({
@@ -45,7 +46,7 @@ useSeoHead({
     <h2>每個工具怎麼運作</h2>
     <ul class="list-disc pl-5 mt-3 space-y-2">
       <li><RouterLink to="/">QR Code 產生器</RouterLink>：用公開原始碼的 qr-code-styling 套件（MIT License）在你的瀏覽器裡畫出來。每種類型都用手機相機認得的標準格式，例如 WiFi 用 <code>WIFI:</code>、電子名片用 vCard 3.0、Email 用寄信連結 <code>mailto:</code>、簡訊用 <code>SMSTO:</code>。中文與 emoji 以通行的 UTF-8 編碼。</li>
-      <li><RouterLink to="/barcode/">條碼產生器</RouterLink>：在你的瀏覽器裡把號碼編成條碼、畫成圖，號碼不會送到其他公司的條碼產生服務。會依國際條碼組織 GS1 的規則自動計算 EAN-13、EAN-8、ITF-14 的檢查碼（最後一位，用來抓打錯的號碼），SVG 檔帶有毫米尺寸，置入排版軟體就是標準大小。</li>
+      <li><RouterLink to="/barcode/">條碼產生器</RouterLink>：在你的瀏覽器裡把號碼編成條碼、畫成圖，號碼不會送到其他公司的條碼產生服務。會依國際條碼組織 GS1 的規則自動計算 EAN-13、EAN-8、UPC-A、ITF-14 的檢查碼（最後一位，用來抓打錯的號碼），SVG 檔帶有毫米尺寸，置入排版軟體就是標準大小。</li>
       <li><RouterLink to="/scan/">QR Code 掃描器</RouterLink>：用 zxing-wasm 在你的瀏覽器裡讀取（解碼）截圖或圖檔。讀出來的結果先以純文字顯示，不會自動開啟連結，避免掃到偽造網址時被直接帶走。</li>
       <li><RouterLink to="/batch/">批次產生 QR Code 與條碼</RouterLink>：把貼上的清單或連號逐列檢查後，在你的瀏覽器裡一張一張做成圖片，打包成 ZIP 直接下載。QR Code 用公開原始碼的 qrcode-generator 套件（MIT License）編碼，條碼跟條碼產生器用同一套編碼程式，一樣在瀏覽器裡完成。</li>
     </ul>

@@ -242,13 +242,13 @@ describe('常見問題對得上程式', () => {
     const answer = read('src/pages/BatchPage.vue').match(/q: '為什麼有些列被標成紅色？', a: `([^`]*)`/)![1]!
     expect(answer).toContain('Code 128 超過 ${CODE128_MAX_LENGTH} 個字元')
     expect(answer).toContain('Code 39 超過 ${CODE39_MAX_LENGTH} 個字元')
-    for (const word of ['QR Code 的內容太長', 'EAN-13、EAN-8、ITF-14', '檢查碼不符', '中文', '# @ &', '內容空白', '略過有問題的列']) {
+    for (const word of ['QR Code 的內容太長', 'EAN-13、EAN-8、UPC-A、ITF-14', '檢查碼不符', '中文', '# @ &', '內容空白', '略過有問題的列']) {
       expect(answer).toContain(word)
     }
     const fails = (symbology: BatchSymbology, value: string) =>
       !checkRows([{ line: 1, value, name: null }], { symbology, ec: 'M', template: '' })[0]!.ok
     expect(fails('qr', 'x'.repeat(3000))).toBe(true)
-    for (const sym of ['ean13', 'ean8', 'itf14'] as const) {
+    for (const sym of ['ean13', 'ean8', 'upca', 'itf14'] as const) {
       expect(fails(sym, 'ABCDEFGHIJKL'), sym).toBe(true)
       expect(fails(sym, '123'), sym).toBe(true)
     }
