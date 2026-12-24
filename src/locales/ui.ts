@@ -121,7 +121,7 @@ export const styleCopy: StyleCopy = {
   transparent: '透明背景',
   transparentNote: 'JPG 不支援透明，下載 JPG 時會改用白色背景；要透明背景請下載 PNG 或 SVG。透明的 PNG、SVG 連四周留白也是透明的，請放在白色或淺色的素面上。',
   colorIssue: {
-    faint: '方塊和背景的明暗太接近，手機可能掃不到。請把方塊調深，或把背景調淺。',
+    faint: '方塊和背景的明暗太接近，手機可能掃不到。請把方塊調深（漸層的兩端都要），或把背景調淺。',
     inverted: '方塊比背景淺，很多掃描器讀不出來。請改成深色方塊、淺色背景。',
   },
   gradient: '使用漸層',

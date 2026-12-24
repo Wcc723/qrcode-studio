@@ -3,7 +3,7 @@
  *
  * 掃描器看的是明暗差（symbol contrast：最亮減最暗的反射率）。ISO/IEC 15415 的分級是 70% 以上 A、55% 以上 B、40% 以上 C，
  * 40% 以下只剩 D 與 F；GS1 的 2D 條碼顏色指南建議 50% 左右、最少 30%（2026-12-25 查核）。取 40%。
- * 用螢幕顏色的相對亮度（sRGB 換回線性）當反射率，印出來通常再差一點。
+ * 這裡用螢幕顏色的相對亮度（sRGB 換回線性）估，不是量到的等級：印出來看油墨、紙和光源，只用紅光的收銀掃描器看紅色、橘色也跟白色差不多。
  */
 import type { QrStyleOptions } from '@/types'
 
@@ -18,7 +18,7 @@ export function luminance(hex: string): number {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
 }
 
-/** inverted 是方塊比背景淺（反白）；faint 是明暗差不夠；沒問題回 null。透明背景當成放在白色上，漸層看比較淺的那一端 */
+/** inverted 是方塊比背景淺（反白）；faint 是明暗差不夠；沒問題回 null。透明背景當成放在白色上，漸層的兩端都要合格 */
 export function colorIssue(s: Pick<QrStyleOptions, 'dotColor' | 'bgColor' | 'useGradient' | 'gradientColor'>): 'inverted' | 'faint' | null {
   const bg = s.bgColor === 'transparent' ? 1 : luminance(s.bgColor)
   const dots = [s.dotColor, ...(s.useGradient ? [s.gradientColor] : [])].map(luminance)

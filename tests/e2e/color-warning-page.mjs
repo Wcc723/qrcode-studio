@@ -7,7 +7,7 @@
  *
  * - 用 `vite preview` 開建置好的 dist（預設 port 4690，--strictPort），跑完關掉。
  * - Chrome 與 WebKit、手機（390 × 664、觸控）與電腦（1280 × 800）四種組合同時跑。
- * - 有提醒時照樣可以下載；改回掃得到的顏色提醒就收掉，下載的圖用自架的 zxing-wasm 讀回來。
+ * - 兩種提醒都照樣可以下載，圖裡真的是選的顏色；改回掃得到的顏色提醒就收掉，下載的圖用自架的 zxing-wasm 讀回來。
  * - GA 與廣告的請求一律擋掉；不准有 POST；console 不准有錯誤。
  */
 import { spawn } from 'node:child_process'
@@ -51,6 +51,19 @@ async function read(file) {
   return found.map((r) => r.text).join('|')
 }
 
+/** 左上角留白的顏色，和圖裡所有出現過的純色（邊緣的過渡色數量少，不算） */
+async function colorsIn(file) {
+  const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const count = new Map()
+  for (let i = 0; i < data.length; i += 4) {
+    const key = data[i + 3] === 0 ? 'transparent' : `#${data.subarray(i, i + 3).toString('hex')}`
+    count.set(key, (count.get(key) ?? 0) + 1)
+  }
+  const corner = data[3] === 0 ? 'transparent' : `#${data.subarray(0, 3).toString('hex')}`
+  const main = [...count].filter(([, n]) => n > info.width * info.height * 0.05).map(([k]) => k).sort()
+  return `${corner} ${main.join()}`
+}
+
 async function run(browser, engine, device) {
   const tag = `${engine} ${device.name}`
   const context = await browser.newContext({ viewport: device.viewport, hasTouch: device.touch, isMobile: device.touch && engine === 'chrome', acceptDownloads: true, deviceScaleFactor: 2 })
@@ -90,13 +103,16 @@ async function run(browser, engine, device) {
   })
   check(`${tag}：提醒看得到、沒有被切掉、頁面沒有橫向捲動`, box.inside && box.wide <= 0, JSON.stringify(box))
   await shot('faint')
-  check(`${tag}：有提醒照樣可以下載`, (await save()).length > 1000)
+  const faint = await colorsIn(await save())
+  check(`${tag}：太淡照樣可以下載，圖裡是黃方塊白背景`, faint === '#ffffff #ffff00,#ffffff', faint)
 
   await colors.nth(0).fill('#ffffff')
   await colors.nth(1).fill('#000000')
   await page.locator('[data-test="color-inverted"]').waitFor()
   check(`${tag}：白方塊黑背景說的是反白`, (await said()) === 'color-inverted' && (await warning.count()) === 1)
   await shot('inverted')
+  const inverted = await colorsIn(await save())
+  check(`${tag}：反白照樣可以下載，圖裡是白方塊黑背景`, inverted === '#000000 #000000,#ffffff', inverted)
 
   await colors.nth(0).fill('#1e3a8a')
   await colors.nth(1).fill('#ffffff')
@@ -111,10 +127,15 @@ async function run(browser, engine, device) {
   await warning.waitFor({ state: 'detached' })
   check(`${tag}：取消漸層，提醒收掉`, (await said()) === '')
 
+  // 深藍方塊配黑背景會提醒；勾了透明，當成放在白紙上，提醒收掉，下載的留白是真的透明
+  await colors.nth(1).fill('#000000')
+  await warning.waitFor()
   await press(page.locator('[data-test="transparent"]'))
-  await page.waitForTimeout(200)
-  check(`${tag}：深色方塊配透明背景沒有提醒`, (await said()) === '')
-  const text = await read(await save())
+  await warning.waitFor({ state: 'detached' })
+  const clear = await save()
+  const see = await colorsIn(clear)
+  check(`${tag}：改成透明背景，提醒收掉，下載的留白是透明的`, see === 'transparent #1e3a8a,transparent', see)
+  const text = await read(clear)
   check(`${tag}：沒有提醒時下載的圖讀得回來`, text === CONTENT, text)
 
   check(`${tag}：沒有錯誤、沒有上傳`, problems.length === 0, problems.slice(0, 3).join(' / '))

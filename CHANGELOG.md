@@ -11,7 +11,7 @@ tag 在部署成功且線上驗過之後才打。
 
 ### 技術
 
-- 門檻是明暗差 40%（ISO/IEC 15415 的 C 級；GS1 的 2D 條碼顏色指南建議 50% 左右、最少 30%，2026-12-25 查核）：`src/pure/qrColors.ts`。
+- 用螢幕顏色的亮度差估，低於 40% 就提醒；門檻參考 ISO/IEC 15415 的分級與 GS1 的 2D 條碼顏色指南（2026-12-25 查核）：`src/pure/qrColors.ts`。
   `tests/e2e/color-warning-page.mjs` 在 Chrome 與 WebKit、手機與電腦尺寸從選顏色走到下載（要另外指定 Playwright，不綁進 build）。
 
 ## [1.15.3] - 未發布
