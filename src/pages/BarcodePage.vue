@@ -84,7 +84,7 @@ const crumbs = [
         <li><strong class="text-ink">Code 128</strong>：物流、倉儲與內部管理最通用，可放英文、數字與符號，同樣的內容印出來最短。不確定用哪個就選這個。</li>
         <li><strong class="text-ink">EAN-13</strong>：國際商品條碼，零售結帳用的就是它。13 位數字，最後一位是檢查碼，由前面的數字算出來，用來抓打錯的號碼。</li>
         <li><strong class="text-ink">EAN-8</strong>：EAN-13 的短版，給印刷面積太小的小包裝商品用。</li>
-        <li><strong class="text-ink">Code 39</strong>：最老的英數條碼，老舊設備相容性最好，但同樣內容會比 Code 128 寬約三成。</li>
+        <li><strong class="text-ink">Code 39</strong>：最老的英數條碼，老舊設備相容性最好，但比較寬：以本站做出來的圖來說，10 個大寫英文字母比 Code 128 寬約三成，10 個數字大約是兩倍寬。</li>
         <li><strong class="text-ink">ITF-14</strong>：外箱與瓦楞紙箱用，條粗、可遠距離掃，並帶規定要有的外框粗線（bearer bar）。</li>
       </ul>
 
