@@ -65,7 +65,7 @@ export function encodeVCard(d: VCardInputData): string | null {
 
 type NameParts = Pick<VCardInputData, 'firstName' | 'lastName'>
 /** 只有漢字、假名、諺文（含長音 ー、分開存的濁點與異體字選擇符 \p{M}）。帶間隔號的多半是外文譯名，不算 */
-const CJK_NAME = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー\p{M}]+$/u
+const CJK_NAME = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー][\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー\p{M}]*$/u
 
 /** 通訊錄上顯示的名字：姓和名都是中日韓文字時姓在前、不加空格，其他照「名 姓」（#32） */
 function displayName(d: NameParts): string {
