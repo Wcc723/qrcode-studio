@@ -20,7 +20,7 @@
  */
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { createServer } from 'node:net'
+import { createServer, setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,11 +98,22 @@ const NOT_LINKS = [
 /* ---------- 網路：全部由這裡回 ---------- */
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json' }
+// 預設每個位址只等 0.25 秒，同時下載很多檔時會誤判成連不上
+setDefaultAutoSelectFamilyAttemptTimeout(3000)
 const cache = new Map()
 async function download(url) {
-  if (!cache.has(url)) {
-    cache.set(url, fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' } }).then(async (r) => ({ status: r.status, contentType: r.headers.get('content-type') ?? 'application/octet-stream', body: Buffer.from(await r.arrayBuffer()) })))
+  const load = async () => {
+    for (let left = 3; ; left--) {
+      try {
+        const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15_000) })
+        return { status: r.status, contentType: r.headers.get('content-type') ?? 'application/octet-stream', body: Buffer.from(await r.arrayBuffer()) }
+      } catch (e) {
+        if (left <= 1) throw e
+        await sleep(500)
+      }
+    }
   }
+  if (!cache.has(url)) cache.set(url, load())
   return cache.get(url)
 }
 function fromDist(pathname) {
@@ -216,6 +227,9 @@ async function newSession(browser, options) {
 
 /* ---------- 掃描器 ---------- */
 
+/** GA 排進去了、頁面的程式也接手了（之前填的字不算數），才開始操作 */
+const ready = () => typeof window.gtag === 'function' && Boolean(document.querySelector('#app')?.__vue_app__)
+
 async function scan(page, file) {
   await page.locator('#scan-file-input').setInputFiles(file)
   await page.locator('[data-test=scan-single]').waitFor({ timeout: 20_000 })
@@ -225,7 +239,7 @@ async function runScan(browser, name, options, links, others) {
   const s = await newSession(browser, options)
   const { page, context } = s
   await page.goto(`${BASE}/scan/`)
-  await page.waitForFunction(() => typeof window.gtag === 'function')
+  await page.waitForFunction(ready)
   check(`[${name}] GA 真的有在量（page_view）`, await s.flush() && s.events().some((e) => e.en === 'page_view'))
 
   const link = page.getByRole('link', { name: '在新分頁開啟' })
@@ -266,7 +280,7 @@ async function runScan(browser, name, options, links, others) {
       await downloads(page, `[${name}] ${kind}，再做一張`, QR_FILES)
       check(`[${name}] ${kind}，再做一張：沒有送出內容與圖`, (await s.flush()) && s.leaks().length === 0, s.leakText())
       await page.goto(`${BASE}/scan/`)
-      await page.waitForFunction(() => typeof window.gtag === 'function')
+      await page.waitForFunction(ready)
     }
     check(`[${name}] ${kind}：沒有送出掃到的內容`, (await s.flush()) && s.leaks().length === 0, s.leakText())
     s.next()
@@ -307,7 +321,7 @@ async function runMake(browser, name, options) {
   const { page } = s
   const go = async (path) => {
     await page.goto(`${BASE}${path}`)
-    await page.waitForFunction(() => typeof window.gtag === 'function')
+    await page.waitForFunction(ready)
   }
   const done = async (what) => {
     check(`[${name}] ${what}：GA 有送`, await s.flush())
