@@ -59,6 +59,13 @@ async function readUpca(file, density) {
   return found.map((r) => (r.format === 'UPCA' && r.text.length === 13 && r.text[0] === '0' ? r.text.slice(1) : `${r.format}:${r.text}`)).join('|')
 }
 
+/** SVG 裡每一種條高（mm），由矮到高；第一個 rect 是白底 */
+function barHeights(svg) {
+  const [, w, vw] = /width="([\d.]+)mm"[^>]*viewBox="0 0 ([\d.]+)/.exec(svg)
+  const all = [...svg.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="[\d.]+" height="([\d.]+)"/g)].map((m) => Number(m[1]))
+  return [...new Set(all)].sort((a, b) => a - b).map((h) => (h * w) / vw)
+}
+
 /** 批次的 ZIP 是不壓縮的（STORE），照檔頭一個一個切出來 */
 function unzip(buf) {
   const files = []
@@ -100,6 +107,7 @@ async function run(browser, engine, device) {
     mkdirSync(SHOTS, { recursive: true })
     await page.screenshot({ path: join(SHOTS, `upca-${engine}-${device.name}-${name}.png`), fullPage: full })
   }
+  const printedDigits = async () => (await $('bc-svg').locator('text').allTextContents()).join('')
   const inView = (id) => $(id).evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight })
 
   // 條碼產生器
@@ -112,7 +120,7 @@ async function run(browser, engine, device) {
   await $('bc-value').fill('61414123456')
   await $('bc-svg').waitFor()
   check(`${tag}：11 位自動補上檢查碼`, (await text('bc-notice')).includes('完整號碼 614141234561'))
-  check(`${tag}：條碼底下印 12 位`, (await $('bc-svg').locator('text').textContent()) === '614141234561')
+  check(`${tag}：條碼底下印 12 位`, (await printedDigits()) === '614141234561')
   check(`${tag}：頁面沒有左右捲動`, await noSideScroll())
   await $('bc-value').scrollIntoViewIfNeeded()
   await page.evaluate(() => { const el = document.querySelector('[data-test="bc-symbology"]'); window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 90) })
@@ -123,6 +131,9 @@ async function run(browser, engine, device) {
   check(`${tag}：下載的 PNG 讀得回來`, (await readUpca(png.data)) === '614141234561', `${png.name} ${png.data.length} bytes`)
   const svg = await save($('dl-svg'))
   check(`${tag}：下載的 SVG 讀得回來，寬 37.29 mm`, (await readUpca(svg.data, 400)) === '614141234561' && svg.data.toString().includes('width="37.29mm"'))
+  // 能解碼不代表印出來合規格，另外量條高（標準 22.85 mm）與往下延伸的護線
+  const bars = barHeights(svg.data.toString())
+  check(`${tag}：SVG 的條高達到標準，護線再長 5 格`, bars[0] >= 22.85 && bars[0] < 23.2 && Math.abs(bars[1] - bars[0] - 1.65) < 0.02 && bars.length === 2, bars.map((b) => b.toFixed(2)).join('、'))
 
   await $('bc-value').fill('6 14141 23456 2')
   await $('bc-error').waitFor()
@@ -130,14 +141,15 @@ async function run(browser, engine, device) {
   await press($('bc-sym-ean13'))
   await $('bc-value').fill('036000291452')
   await $('bc-notice').waitFor()
-  check(`${tag}：12 位的 UPC-A 打進 EAN-13 會提醒改選`, (await text('bc-notice')).includes('請改選 UPC-A'))
+  check(`${tag}：12 位的 UPC-A 打進 EAN-13 會提醒改選`, (await text('bc-caution')).includes('請改選 UPC-A'))
+  await page.waitForTimeout(200) // 類型按鈕的顏色有 150 ms 的漸變，太早截圖會拍到上一個還亮著
   await shot('barcode-ean13-reminder')
   await press($('bc-sym-upca'))
   await page.waitForFunction(() => !document.querySelector('[data-test="bc-notice"]'))
-  check(`${tag}：改選 UPC-A 後號碼留著、提醒消失`, (await $('bc-value').inputValue()) === '036000291452' && (await $('bc-svg').locator('text').textContent()) === '036000291452')
+  check(`${tag}：改選 UPC-A 後號碼留著、提醒消失`, (await $('bc-value').inputValue()) === '036000291452' && (await printedDigits()) === '036000291452')
   await $('bc-value').fill('36000291452')
-  await $('bc-notice').waitFor()
-  check(`${tag}：少了開頭的 0 會提醒補回去`, (await text('bc-notice')).includes('請把 0 補回去'))
+  await $('bc-caution').waitFor()
+  check(`${tag}：少了開頭的 0 會提醒補回去`, (await text('bc-caution')).includes('請把 0 補回去'))
   if (!device.touch) {
     await $('bc-radio-ean8').focus()
     await page.keyboard.press('ArrowRight')
@@ -159,13 +171,18 @@ async function run(browser, engine, device) {
   const read = await Promise.all(files.map((f) => readUpca(f.data)))
   check(`${tag}：ZIP 裡三張都讀得回來`, read.join() === '614141123452,614141234561,036000291452', files.map((f) => f.name).join('、'))
 
+  await press(page.locator('label', { has: page.locator('[data-test="batch-format-svg"]') }))
+  const svgZip = unzip((await save($('batch-download'))).data)
+  const svgRead = await Promise.all(svgZip.map((f) => readUpca(f.data, 400)))
+  check(`${tag}：改選 SVG，ZIP 裡三張也讀得回來、條高達到標準`, svgZip.every((f) => f.name.endsWith('.svg') && barHeights(f.data.toString())[0] >= 22.85) && svgRead.join() === '614141123452,614141234561,036000291452', svgZip.map((f) => f.name).join('、'))
+
   await $('batch-paste').fill('36000291452\n36000291469')
   await page.waitForFunction(() => document.querySelector('[data-test="batch-had-check-digit"]'))
   check(`${tag}：整批少了開頭的 0 會提醒`, (await text('batch-had-check-digit')).includes('請把 0 補回去'))
   await $('batch-paste').fill('036000291452\n614141123452')
   await press(page.locator('label', { has: $('batch-sym-ean13') }))
   await page.waitForFunction(() => /UPC-A/.test(document.querySelector('[data-test="batch-had-check-digit"]')?.textContent ?? ''))
-  check(`${tag}：整批 UPC-A 選成 EAN-13 會提醒`, (await text('batch-had-check-digit')).includes('2 筆的 12 位數字本身就是完整的 UPC-A 號碼'))
+  check(`${tag}：整批 UPC-A 選成 EAN-13 會提醒`, (await text('batch-had-check-digit')).includes('2 筆的 12 位數字符合 UPC-A 的檢查碼規則'))
   await shot('batch-reminder')
   await press(page.locator('label', { has: $('batch-sym-upca') }))
   await press(page.getByText('印成 A4 標籤紙', { exact: true }).first())
@@ -176,6 +193,16 @@ async function run(browser, engine, device) {
   const label = await page.evaluate(() => document.querySelector('.label-print-area')?.textContent?.includes('614141123452') ?? false)
   check(`${tag}：標籤上印的是 12 位號碼`, label)
   await shot('batch-labels', true)
+  // 切成列印的樣子：碼真的印得出來、窄條不小於 0.264 mm，拍下來讀得回同一個號碼
+  await page.setViewportSize({ width: 1280, height: 1200 }) // 紙張比手機寬，太窄右邊那格會被切掉
+  await page.emulateMedia({ media: 'print' })
+  const printed = page.locator('.label-print-area svg')
+  const mm = await printed.first().evaluate((el) => (el.getBoundingClientRect().width / 96) * 25.4)
+  const labels = []
+  for (let i = 0; i < Math.min(2, await printed.count()); i++) labels.push(await readUpca(await printed.nth(i).screenshot()))
+  check(`${tag}：列印的標籤讀得回來，寬度不小於標準的 80%`, labels.join() === '036000291452,614141123452' && mm >= 113 * 0.264 - 0.05, `${labels.join()} ${mm.toFixed(2)} mm`)
+  await page.emulateMedia({ media: null })
+  await page.setViewportSize(device.viewport)
 
   // 掃描器：讀剛剛下載的圖
   await page.goto(`${BASE}/scan/`, { waitUntil: 'load' })

@@ -20,7 +20,7 @@ const t = barcodeCopy[locale]
 const pngPresets = pngPresetsFor(locale)
 
 const {
-  error, notice, pattern, previewSvg, printInfo, pngSize,
+  error, notice, caution, pattern, previewSvg, printInfo, pngSize,
   downloadSvg, downloadPng, liveMessage, flushMessage, meta, canDownload,
 } = useBarcode(raw, sym, locale)
 
@@ -44,7 +44,7 @@ const png = computed(() => pngSize(scale.value))
 
     <div class="mt-5 min-w-0">
       <BarcodeValueInput
-        v-model="raw" :meta="meta" :error="error" :notice="notice"
+        v-model="raw" :meta="meta" :error="error" :notice="notice" :caution="caution"
         :live-message="liveMessage" @flush="flushMessage" />
     </div>
 

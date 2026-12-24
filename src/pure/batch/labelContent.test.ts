@@ -11,6 +11,7 @@ import {
   type CellCode, type CellLayout, type TextStyle,
 } from './labelContent'
 import { encodeBarcode } from '../encodeBarcode'
+import type { BarcodeSymbology } from '../validateBarcode'
 import { makeQrMatrix } from './qrMatrix'
 
 const family = printFont('jhenghei').stack
@@ -18,7 +19,7 @@ const style: TextStyle = { family, firstWeight: 700, weight: 400 }
 const measure = estimateMeasure
 
 const qr = (text: string): CellCode => ({ kind: 'qr', modules: qrLabelModules(makeQrMatrix(text, 'M')!) })
-const bar = (sym: 'ean13' | 'code128' | 'code39' | 'itf14' | 'ean8', value: string): CellCode =>
+const bar = (sym: BarcodeSymbology, value: string): CellCode =>
   ({ kind: 'barcode', symbology: sym, modules: barcodeLabelModules(encodeBarcode(sym, value)), hri: value })
 
 const boxOf = (sheetId: string, index = 4) => contentBox(cellRect(sheetById[sheetId]!, index), true).box
@@ -150,8 +151,8 @@ describe('一維條碼的最小尺寸', () => {
     expectInside(l, box)
   })
 
-  it('EAN-13 在 25.4 mm 寬的格子裡低於 80% 倍率：擋下', () => {
-    const l = layoutCell(boxOf('longder-LD-8101', 8), bar('ean13', '4710088331237'), [], style, measure)
+  it.each([['ean13', '4710088331237'], ['upca', '614141123452']] as const)('%s 在 25.4 mm 寬的格子裡低於 80%% 倍率：擋下', (sym, value) => {
+    const l = layoutCell(boxOf('longder-LD-8101', 8), bar(sym, value), [], style, measure)
     expect(l.issue).toMatchObject({ kind: 'barcode-narrow', minMm: 0.264 })
     expect(isBlocking(l.issue)).toBe(true)
   })

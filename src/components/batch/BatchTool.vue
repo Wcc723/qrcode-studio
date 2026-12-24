@@ -343,7 +343,7 @@ async function startDownload() {
           <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ symbology === 'upca' ? t.check.maybeLostZero(hadCheckDigitCount) : t.check.maybeUpca(hadCheckDigitCount) }}
         </p>
         <p v-if="hasStoreCodes" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
-          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCode }}
+          <span class="i-lucide-info mr-1" aria-hidden="true" />{{ symbology === 'upca' ? t.check.storeCodeUpca : t.check.storeCode }}
         </p>
         <!-- 合法的 Code 39，照樣產生；但讀回來可能變成別的字，整批印出去之前一定要知道 -->
         <p v-if="code39ShiftCount" class="text-sm text-ink font-600 mt-1" data-test="batch-code39-shift">

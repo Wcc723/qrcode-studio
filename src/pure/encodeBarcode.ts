@@ -26,6 +26,7 @@ export interface BarcodePattern {
   quietLeft: number     // 左靜區，單位為模組
   quietRight: number    // 右靜區，單位為模組（EAN 系列左右不對稱）
   bearerBars: boolean   // ITF-14 的外框
+  barHeight: number     // 條高，單位為模組
   xDimensionMm: number  // 標準窄模組實體寬度（mm），決定列印尺寸與 DPI
 }
 
@@ -197,6 +198,34 @@ const X_DIMENSION_MM: Record<BarcodeSymbology, number> = {
   itf14: 1.016,
 }
 
+/**
+ * 條高（模組數）。EAN-13、UPC-A 的標準是 22.85mm，EAN-8 是 18.23mm（GS1 General Specifications Release 26.0
+ * 5.2.3.2，2026-12-24 查核），除以 0.33mm 後進位成整數，PNG 才對得到像素。收銀機的掃描線從各個方向掃過去，
+ * 條太矮就要把商品轉到對的角度。其他三種沒有規定要多高，維持 40。
+ */
+const BAR_HEIGHT: Record<BarcodeSymbology, number> = {
+  ean13: 70, ean8: 56, upca: 70, code128: 40, code39: 40, itf14: 40,
+}
+
+/** EAN、UPC 底下數字的排法：護線往下延伸的模組範圍，與每一位數字的中心、大小（單位都是模組，從第一條線起算） */
+interface RetailHri { guards: [number, number][]; digits: { at: number; size: number }[] }
+/** 護線往下延伸 5 個模組（同上 5.2.3.2，SHALL） */
+const GUARD_DROP = 5
+const HRI_SIZE = 8
+/** UPC-A 頭尾兩位最寬 4 個模組：等寬字型的字寬約是字級的 0.6 倍 */
+const HRI_SMALL = 6.5
+const digitsFrom = (start: number, count: number) =>
+  Array.from({ length: count }, (_, i) => ({ at: start + i * 7 + 3.5, size: HRI_SIZE }))
+/**
+ * 數字一位對一組直條。沒有自己那組直條的第一位放在左邊的靜區；UPC-A 的頭尾兩位縮小，
+ * 離最外側的線 5 個模組，它們的直條跟護線一起往下延伸（同上 5.2.3.2、5.2.5）。
+ */
+const RETAIL_HRI: Partial<Record<BarcodeSymbology, RetailHri>> = {
+  ean13: { guards: [[0, 3], [45, 50], [92, 95]], digits: [{ at: -7, size: HRI_SIZE }, ...digitsFrom(3, 6), ...digitsFrom(50, 6)] },
+  ean8: { guards: [[0, 3], [31, 36], [64, 67]], digits: [...digitsFrom(3, 4), ...digitsFrom(36, 4)] },
+  upca: { guards: [[0, 10], [45, 50], [85, 95]], digits: [{ at: -7, size: HRI_SMALL }, ...digitsFrom(10, 5), ...digitsFrom(50, 5), { at: 102, size: HRI_SMALL }] },
+}
+
 export function encodeBarcode(sym: BarcodeSymbology, normalized: string): BarcodePattern {
   return {
     bits: ENCODERS[sym](normalized),
@@ -206,15 +235,15 @@ export function encodeBarcode(sym: BarcodeSymbology, normalized: string): Barcod
     quietRight: QUIET_ZONE[sym].right,
     // ITF-14 規範要求外框 bearer bars：缺了掃描器容易把截斷的短碼誤讀成合法碼
     bearerBars: sym === 'itf14',
+    barHeight: BAR_HEIGHT[sym],
     xDimensionMm: X_DIMENSION_MM[sym],
   }
 }
 
 export interface BarcodeSvgOptions {
   moduleWidth?: number   // 單一模組寬度（viewBox 單位）
-  height?: number        // 條紋高度
+  height?: number        // 條紋高度；沒給就照 pattern 的條高
   showText?: boolean     // 是否顯示人眼可讀碼（HRI）
-  fontSize?: number
   fg?: string
   bg?: string
   /**
@@ -224,7 +253,7 @@ export interface BarcodeSvgOptions {
    */
   physicalUnits?: boolean
   /**
-   * true 時在根元素加 inline style 讓它填滿容器。刻意用 inline style 而不是 class：
+   * true 時在根元素加 inline style 讓它填滿容器，最多放大兩倍（電腦上不設上限的話，商品條碼會高到超出一個畫面）。刻意用 inline style 而不是 class：
    * 本專案的 UnoCSS 沒有掛 transformerVariantGroup，class 的產生與否有陷阱，
    * inline style 不依賴任何抽取器。
    */
@@ -232,12 +261,14 @@ export interface BarcodeSvgOptions {
 }
 
 export interface BarcodeRect { x: number; y: number; w: number; h: number }
+export interface BarcodeText { s: string; x: number; y: number; size: number }
 export interface BarcodeGeometry {
   width: number
   height: number
   bars: BarcodeRect[]
   bearer: BarcodeRect[]
-  text: { s: string; x: number; y: number; size: number } | null
+  /** 人眼可讀碼，y 是基線、x 是中心；EAN、UPC 一位數字一個 */
+  texts: BarcodeText[]
   widthMm: number
   heightMm: number
 }
@@ -247,12 +278,15 @@ export interface BarcodeGeometry {
  * 所以「看到的」與「下載的」不可能不一致。
  */
 export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): BarcodeGeometry {
-  const { moduleWidth = 2, height = 80, showText = true, fontSize = 16 } = o
+  const { moduleWidth = 2, height = p.barHeight * moduleWidth, showText = true } = o
+  // 標籤紙的數字另外排（showText: false），護線也就不往下延伸
+  const retail = showText ? RETAIL_HRI[p.symbology] : undefined
+  const fontSize = HRI_SIZE * moduleWidth
   const bearerW = p.bearerBars ? Math.max(2, Math.round(moduleWidth * 2)) : 0
   const quietL = p.quietLeft * moduleWidth
   const quietR = p.quietRight * moduleWidth
   const barsW = p.bits.length * moduleWidth
-  const textH = showText ? fontSize + 6 : 0
+  const textH = retail ? fontSize : showText ? fontSize + 6 : 0
   const width = barsW + quietL + quietR + bearerW * 2
   const totalH = height + textH + bearerW * 2
   const barX = quietL + bearerW
@@ -263,7 +297,9 @@ export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): B
   for (let i = 0; i <= p.bits.length; i++) {
     if (p.bits[i] === '1') { run++; continue }
     if (run) {
-      bars.push({ x: barX + (i - run) * moduleWidth, y: barY, w: run * moduleWidth, h: height })
+      const from = i - run
+      const drop = retail?.guards.some(([a, b]) => from >= a && i <= b) ? GUARD_DROP * moduleWidth : 0
+      bars.push({ x: barX + from * moduleWidth, y: barY, w: run * moduleWidth, h: height + drop })
       run = 0
     }
   }
@@ -277,6 +313,10 @@ export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): B
     { x: width - bearerW, y: 0, w: bearerW, h: height + bearerW * 2 },
   ] : []
 
+  const texts: BarcodeText[] = retail
+    ? retail.digits.map((d, i) => ({ s: p.text[i]!, x: barX + d.at * moduleWidth, y: totalH - moduleWidth, size: d.size * moduleWidth }))
+    : showText ? [{ s: p.text, x: width / 2, y: totalH - 4, size: fontSize }] : []
+
   const mmPerUnit = p.xDimensionMm / moduleWidth
   const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -285,7 +325,7 @@ export function barcodeGeometry(p: BarcodePattern, o: BarcodeSvgOptions = {}): B
     height: totalH,
     bars,
     bearer,
-    text: showText ? { s: p.text, x: width / 2, y: totalH - 4, size: fontSize } : null,
+    texts,
     widthMm: round2(width * mmPerUnit),
     heightMm: round2(totalH * mmPerUnit),
   }
@@ -305,13 +345,11 @@ export function barcodeToSvg(p: BarcodePattern, o: BarcodeSvgOptions = {}): stri
   const sizeAttrs = physicalUnits
     ? `width="${g.widthMm}mm" height="${g.heightMm}mm"`
     : `width="${g.width}" height="${g.height}"`
-  const styleAttr = responsive ? ' style="width:100%;height:auto;display:block"' : ''
+  const styleAttr = responsive ? ` style="width:100%;max-width:${g.width * 2}px;height:auto;display:block;margin:auto"` : ''
 
   const rect = (r: BarcodeRect) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`
-  const label = g.text
-    ? `<text x="${g.text.x}" y="${g.text.y}" text-anchor="middle" font-family="monospace"`
-      + ` font-size="${g.text.size}" fill="${fg}">${escapeXml(g.text.s)}</text>`
-    : ''
+  const label = g.texts.map(t =>
+    `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-family="monospace" font-size="${t.size}" fill="${fg}">${escapeXml(t.s)}</text>`).join('')
 
   return `<svg xmlns="http://www.w3.org/2000/svg" ${sizeAttrs} viewBox="0 0 ${g.width} ${g.height}"${styleAttr}>`
     + `<rect width="${g.width}" height="${g.height}" fill="${bg}"/>`
@@ -324,5 +362,5 @@ export function barcodeToSvg(p: BarcodePattern, o: BarcodeSvgOptions = {}): stri
  * 不帶 responsive 的 inline style，前面加 XML 宣告。
  */
 export function barcodeDownloadSvg(p: BarcodePattern): string {
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${barcodeToSvg(p, { moduleWidth: 2, height: 80, fontSize: 16, physicalUnits: true })}`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${barcodeToSvg(p, { physicalUnits: true })}`
 }
