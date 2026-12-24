@@ -107,6 +107,11 @@ describe('QR payload 解析成站內產生器型別', () => {
     })
   })
 
+  it.each(['王小明', '小明 王'])('中文名片的顯示名稱是「%s」，都帶回原本的姓與名（#32）', (shown) => {
+    const r = parseScanPayload(['BEGIN:VCARD', 'VERSION:3.0', 'N:王;小明;;;', `FN:${shown}`, 'END:VCARD'].join('\r\n'))
+    expect(r.kind === 'vcard' && r.data).toMatchObject({ firstName: '小明', lastName: '王' })
+  })
+
   it('Email（mailto，含編碼過的主旨與內文）', () => {
     const r = parseScanPayload('mailto:a@b.co?subject=%E4%B8%BB%E6%97%A8&body=hi%20there')
     expect(r.kind).toBe('email')
@@ -207,7 +212,9 @@ describe('放不進本站表單的內容不交棒', () => {
     ['vcard', vcard('N:Doe;Jane;;;', 'TEL;TYPE=CELL:0912')],
     ['vcard', vcard('N:Doe;Jane;Q;Dr.;', 'FN:Jane Doe')],
     ['vcard', vcard('N:Doe;Jane,Janet;;;')],
-    ['vcard', vcard('N:王;小明;;;', 'FN:王小明')],
+    ['vcard', vcard('N:王;小明;;;', 'FN:王 小明')],
+    ['vcard', vcard('N:王;小明;;;', 'FN:王大明')],
+    ['vcard', vcard('N:Doe;Jane;;;', 'FN:DoeJane')],
     ['vcard', vcard('N:Doe;Jane;;;', 'ADR:;;1 Main St;Taipei;;100;Taiwan')],
     ['vcard', vcard('N:Doe;Jane;;;', 'ADR:;;1 Main St\\nFloor 2;;;;')],
     ['vcard', vcard('N:Doe;Jane;;;', 'ORG:ACME;Sales')],

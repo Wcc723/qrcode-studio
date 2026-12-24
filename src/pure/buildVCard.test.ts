@@ -11,7 +11,7 @@ describe('buildVCard', () => {
     expect(out).toContain('BEGIN:VCARD')
     expect(out).toContain('VERSION:3.0')
     expect(out).toContain('N:王;小明;;;')
-    expect(out).toContain('FN:小明 王')
+    expect(lines(out)).toContain('FN:王小明')
     expect(out).toContain('TEL:0912345678')
     expect(out).toContain('EMAIL:a@b.com')
     expect(out).toContain('ORG:ACME')
@@ -33,6 +33,27 @@ describe('buildVCard', () => {
 
 const EMPTY = { firstName: '', lastName: '', phone: '', email: '', org: '', title: '', address: '', website: '' }
 const lines = (payload: string) => payload.split('\r\n')
+
+describe('通訊錄上顯示的名字（#32）', () => {
+  it.each([
+    ['中文', '小明', '王', '王小明'],
+    ['複姓與罕用字', '𠮷', '歐陽', '歐陽𠮷'],
+    ['日文', 'さくら', '佐々木', '佐々木さくら'],
+    ['片假名長音', 'ユー', 'ミラー', 'ミラーユー'],
+    ['韓文', '민수', '김', '김민수'],
+    ['前後多打的空白', ' 小明 ', '王 ', '王小明'],
+    ['英文', 'Jane', 'Doe', 'Jane Doe'],
+    ['中英混用', '小明', 'Wang', '小明 Wang'],
+    ['名是英文、姓是中文', 'Amy', '王', 'Amy 王'],
+    ['帶間隔號的譯名', '瑪麗·安', '居禮', '瑪麗·安 居禮'],
+    ['只有名', '小明', '', '小明'],
+    ['只有姓', '', '王', '王'],
+  ])('%s', (_, firstName, lastName, shown) => {
+    const out = lines(buildVCard({ ...EMPTY, firstName, lastName }))
+    expect(out).toContain(`FN:${shown}`)
+    expect(out).toContain(`N:${lastName};${firstName};;;`)
+  })
+})
 
 /** 期望值照 RFC 2426 第 2.4.2、2.6、4 節手寫，不用本站的解析器推回來 */
 describe('vCard 3.0 的跳脫與折行（#26）', () => {

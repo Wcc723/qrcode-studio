@@ -63,7 +63,17 @@ export function encodeVCard(d: VCardInputData): string | null {
   return lines.map(fold).join('\r\n')
 }
 
-function displayName({ firstName, lastName }: Pick<VCardInputData, 'firstName' | 'lastName'>): string {
+type NameParts = Pick<VCardInputData, 'firstName' | 'lastName'>
+/** 只有漢字、假名、諺文（含長音 ー）。帶間隔號的多半是外文譯名，不算 */
+const CJK_NAME = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+$/u
+
+/** 通訊錄上顯示的名字：姓和名都是中日韓文字時姓在前、不加空格，其他照「名 姓」（#32） */
+function displayName(d: NameParts): string {
+  const [first, last] = [d.firstName.trim(), d.lastName.trim()]
+  return CJK_NAME.test(first) && CJK_NAME.test(last) ? last + first : givenNameFirst(d)
+}
+
+function givenNameFirst({ firstName, lastName }: NameParts): string {
   return [firstName, lastName].filter(Boolean).join(' ')
 }
 
@@ -154,7 +164,7 @@ export function decodeVCard(text: string): VCardInputData | null {
         return null
     }
   }
-  // 顯示名稱是由姓、名組回去的，組不回同一個名字就不替他改名
-  if (fullName !== null && displayName(d).trim() !== fullName.trim()) return null
+  // 顯示名稱是由姓、名組回去的，組不回同一個名字就不替他改名。1.15.2 以前的中文名片寫成「小明 王」，也認得
+  if (fullName !== null && ![displayName(d), givenNameFirst(d)].some(name => name.trim() === fullName!.trim())) return null
   return Object.values(d).some(v => v.trim()) ? d : null
 }
