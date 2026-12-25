@@ -188,6 +188,13 @@ export function pocketoolFooterLanguages(languages = []) {
   })
 }
 
+/** 日曆上真的有的 YYYY-MM-DD（2026-02-30 會被 Date 算成 3 月 2 日，所以轉回來要一樣） */
+function isCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const time = Date.parse(`${value}T00:00:00Z`)
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+
 /** 署名列要畫什麼；沒傳是 null。種類、日期或語系不對就丟錯（預渲染在建置時失敗） */
 export function pocketoolFooterByline(byline, locale) {
   if (byline === undefined || byline === null) return null
@@ -195,8 +202,8 @@ export function pocketoolFooterByline(byline, locale) {
   if (!copy) throw new Error(`[pocketool-footer] 署名列沒有 ${locale} 的字，這個語言的頁不要傳 byline`)
   if (byline.kind !== 'tool' && byline.kind !== 'guide') throw new Error(`[pocketool-footer] 不認識的 byline.kind：${byline.kind}（要是 tool、guide）`)
   const { updated } = byline
-  if (updated !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(updated) && !Number.isNaN(Date.parse(updated)))) {
-    throw new Error(`[pocketool-footer] byline.updated 要是 YYYY-MM-DD：${updated}`)
+  if (updated !== undefined && !isCalendarDate(updated)) {
+    throw new Error(`[pocketool-footer] byline.updated 要是真的有的日期、寫成 YYYY-MM-DD：${updated}`)
   }
   return { text: copy[byline.kind], updated: updated === undefined ? null : { label: copy.updated, date: updated } }
 }

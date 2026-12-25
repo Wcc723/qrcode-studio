@@ -6,7 +6,7 @@
 // 規則：
 // - 只放三個連結：口袋工具字標（回首頁）、所有工具、關於。不放站與站之間的切換，也不放語系切換。
 // - 連結目標跟頁尾同一套：有同語系版本就連過去，沒有就連繁中版並標 hreflang；同分頁開、不經轉址。
-// - 首頁站與口袋時間本來就用口袋工具自己的頁首，不放這一條，只在頁首標 data-pocketool-header。
+// - 首頁站與口袋時間本來就用口袋工具自己的頁首，不放這一條，也不加任何標記。
 import { POCKETOOL_ORIGIN, POCKETOOL_SITES, POCKETOOL_TARGET_FALLBACK, pocketoolFooterModel, pocketoolFooterTextLocale } from '../pocketool-footer/pocketool-footer-data.mjs'
 
 /** 改這個資料夾的任何一個檔都要升版：minor 是加語系、加欄位，patch 是改字或改樣式，major 是改結構或屬性 */

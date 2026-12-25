@@ -59,6 +59,8 @@ const m = computed(() => pocketoolHeaderModel(props.site, props.locale))
 
 .pth__brand,
 .pth__link {
+  min-height: 44px;
+  line-height: 44px;
   color: var(--pth-ink, #352b26);
   text-decoration: none;
   white-space: nowrap;

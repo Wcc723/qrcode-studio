@@ -17,13 +17,19 @@
 // 6. 版權句；互連列、網站資訊、署名的先後順序
 // 7. 署名：整頁剛好一條 data-owner-line、字、href、lang 與 hreflang、沒有 target 與 rel、
 //    在這個頁尾裡，而且它之後到 </footer> 沒有看得到的字（只有圖沒有字不算）
-// 8. 署名列 <p class="ptf__byline">（選用，1.5.0）：給了 byline 就逐字對（null 表示不該有），沒給就不查
+// 8. 署名列 <p class="ptf__byline">（選用，1.5.0）：給了 byline 就逐字對（null 表示不該有）、只能一條、
+//    time 的 datetime 跟畫面的日期一樣、在本站專屬區與互連列上面；沒給就不查
 //
 // 另外一支 signoffProblems：沒有逐頁簽核的頁不得寫「審閱」。
 import { POCKETOOL_FOOTER_VERSION, pocketoolFooterLanguages, pocketoolFooterModel } from './pocketool-footer-data.mjs'
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", '#x27': "'" }
-const decode = (s) => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39|#x27);/gi, (_, name) => ENTITIES[name.toLowerCase()])
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+const decode = (s) => s
+  .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));/gi, (whole, hex, dec) => {
+    const code = hex ? Number.parseInt(hex, 16) : Number(dec)
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+  })
+  .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, name) => ENTITIES[name.toLowerCase()])
 
 /** 注解、script、style、template 拿掉（裡面的字不算畫面） */
 function clean(html) {
@@ -190,7 +196,11 @@ export function pocketoolFooterProblems(html, { site, locale, languages, byline 
     if (want && row) {
       if (textOf(row.inner) !== want) problems.push(`署名列的字是「${textOf(row.inner)}」，應該是「${want}」`)
       if (row.attrs.get('lang') !== model.lang) problems.push(`署名列的 lang 是 ${shown(row.attrs.get('lang'))}，應該是 ${shown(model.lang)}`)
-      if (local && row.index >= local.index) problems.push('署名列要在本站專屬區上面')
+      if ((shared.match(/\bptf__byline\b/g) ?? []).length !== 1) problems.push('署名列只能有一條')
+      const datetime = row.inner.match(/<time\b[^>]*>/i)
+      if (model.byline.updated && (!datetime || attrsOf(datetime[0]).get('datetime') !== model.byline.updated.date)) problems.push(`署名列的日期要用 <time datetime="${model.byline.updated.date}">`)
+      const nav = findElement(shared, 'nav', () => true)
+      if ((local && row.index >= local.index) || (nav && row.index > nav.index)) problems.push('署名列要在本站專屬區與互連列上面')
     }
   }
 
@@ -303,12 +313,13 @@ export function pocketoolFooterProblems(html, { site, locale, languages, byline 
 }
 
 /**
- * 沒有逐頁簽核的頁不得寫「審閱」：只看畫面上的字，問題清單空的就是過。
+ * 沒有逐頁簽核的頁不得宣稱有人審閱過：只看畫面上的字，問題清單空的就是過。
+ * 擋的是署名（卡斯伯審閱、由卡斯伯親自審閱、專家審閱），請讀者自己審閱內容的句子不算。
  * signed 是站自己的簽核紀錄裡有沒有這一頁；簽過的頁由站自己驗日期。
  */
 export function signoffProblems(html, { signed = false } = {}) {
   if (signed) return []
   const text = textOf(clean(html).replace(/<head\b[\s\S]*?<\/head>/i, ''))
-  const hit = text.match(/.{0,12}(?:卡斯伯審閱|逐段審閱|人工審閱|專家審閱|reviewed by casper|expert[- ]reviewed).{0,12}/i)
+  const hit = text.match(/.{0,12}(?:卡斯伯[^。，；！？｜|]{0,8}審\s?閱|(?<!請)(?:逐段|人工|專家)\s?審\s?閱|reviewed by casper|expert[- ]reviewed).{0,12}/i)
   return hit ? [`沒有簽核紀錄的頁寫了審閱：「${hit[0].trim()}」`] : []
 }
