@@ -203,6 +203,46 @@ describe('BarcodeTool 下載', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
+
+  it('按 PNG：剛畫好就不見了會重畫；兩次都空就不給檔案、在按鈕下面說明，改了內容說明就收掉', async () => {
+    const files: string[] = []
+    let lost: boolean[] = []
+    const origCreate = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      if (tag === 'a') Object.defineProperty(el, 'click', { value: () => files.push((el as HTMLAnchorElement).download) })
+      if (tag !== 'canvas') return el
+      const gone = lost.shift() ?? false
+      const ctx = { fillRect() {}, fillText() {}, getImageData: (_x: number, _y: number, cw: number, ch: number) => ({ data: new Uint8ClampedArray(cw * ch * 4).fill(gone ? 0 : 255) }) }
+      return Object.assign(el, { getContext: () => ctx, toBlob: (cb: (b: Blob) => void) => cb(new Blob(['png'])) })
+    }) as typeof document.createElement)
+    vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:x', revokeObjectURL: () => {} })
+    const w = mount(BarcodeTool)
+    await type(w, 'ABC-12345')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const save = async () => {
+      await w.find('[data-test="dl-png"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    const note = () => w.find('[data-test="bc-download-status"]')
+    try {
+      expect(note().attributes('role')).toBe('status')
+      lost = [true, false]
+      await save()
+      expect(files).toEqual(['barcode.png'])
+      expect(note().text()).toBe('')
+      lost = [true, true]
+      await save()
+      expect(files).toEqual(['barcode.png'])
+      expect(note().text()).toContain('沒有下載')
+      await type(w, 'ABC-1234')
+      expect(note().text()).toBe('')
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('從 /scan/ 交棒過來的一維碼', () => {

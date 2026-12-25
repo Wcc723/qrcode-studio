@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { exportZip, BatchExportError, type ExportItem } from './batch-export'
+import { REDRAW_WAIT_MS } from './drawn-canvas'
 import { artifactSvg, type ArtifactSettings } from '@/pure/batch/artifact'
 import { readZip } from '../../test/helpers/zip'
 
@@ -55,6 +56,7 @@ describe('exportZip：SVG', () => {
 })
 
 describe('exportZip：PNG', () => {
+  afterEach(() => { vi.useRealTimers() })
   /** 假的 canvas：記下每次 toBlob 時畫布的大小與填了幾個矩形，當成檔案內容 */
   function fakeCanvas() {
     let fills = 0
@@ -83,6 +85,76 @@ describe('exportZip：PNG', () => {
     const files = await unzip(await exportZip(list, { ...qr, format: 'png', qrSize: 600 }))
     expect(files.map(f => f.name)).toEqual(list.map(i => i.name))
     for (const f of files) expect(new TextDecoder().decode(f.data)).toMatch(/^600x600:\d+$/)
+  })
+
+  /** 照順序決定每一次畫好的圖還在不在 */
+  function losing(lost: boolean[]) {
+    const real = document.createElement.bind(document)
+    let shots = 0
+    let canvases = 0
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag !== 'canvas') return real(tag)
+      canvases++
+      const canvas = fakeCanvas()
+      let gone = false
+      const ctx = { ...canvas.getContext(), getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(gone ? 0 : 255) }) }
+      return Object.assign(canvas, {
+        getContext: () => ctx,
+        toBlob(cb: (b: Blob | null) => void) { gone = lost[shots++] ?? false; const s = gone ? '空的' : '有圖'; setTimeout(() => cb(new Blob([s])), 0) },
+      })
+    }) as typeof document.createElement)
+    return { shots: () => shots, canvases: () => canvases }
+  }
+
+  it('有一張剛畫好就不見了：換一張 canvas 重畫，ZIP 裡沒有空白的圖', async () => {
+    const made = losing([false, false, true])
+    const files = await unzip(await exportZip(items(5), { ...qr, format: 'png' }))
+    expect(files.map(f => new TextDecoder().decode(f.data))).toEqual(Array(5).fill('有圖'))
+    expect([made.shots(), made.canvases()]).toEqual([6, 2])
+  })
+
+  it('重畫還是空的：整包停下來說明，不給 ZIP', async () => {
+    losing([false, true, true])
+    await expect(exportZip(items(5), { ...qr, format: 'png' })).rejects.toThrow(/沒有畫出圖片/)
+  })
+
+  /** 編碼什麼時候回來由測試決定：shots 是每一次 toBlob 的回呼，lost 是那一次之後畫布還在不在 */
+  function manual(lost: boolean[]) {
+    const real = document.createElement.bind(document)
+    const shots: ((b: Blob | null) => void)[] = []
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      if (tag !== 'canvas') return real(tag)
+      let gone = false
+      const ctx = { ...fakeCanvas().getContext(), getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(gone ? 0 : 255) }) }
+      return { width: 0, height: 0, getContext: () => ctx, toBlob(cb: (b: Blob | null) => void) { gone = lost[shots.length] ?? false; shots.push(cb) } }
+    }) as typeof document.createElement)
+    return shots
+  }
+  const later = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+  it('重畫也算一個編碼的名額：前四次都還沒回來，不開始第五次', async () => {
+    const shots = manual([false, false, false, true])
+    vi.useFakeTimers()
+    const run = exportZip(items(4), { ...qr, format: 'png' })
+    await vi.advanceTimersByTimeAsync(REDRAW_WAIT_MS * 3) // 重畫的時間早就到了，還是要等名額
+    vi.useRealTimers()
+    expect(shots).toHaveLength(4)
+    shots[0]!(new Blob(['1']))
+    await vi.waitFor(() => expect(shots).toHaveLength(5))
+    for (const cb of shots.slice(1)) cb(new Blob(['x']))
+    expect((await unzip(await run)).map(f => new TextDecoder().decode(f.data))).toEqual(['1', 'x', 'x', 'x'])
+  })
+
+  it('等重畫的時候前面的圖編碼失敗：馬上停下來說明，不再往下畫', async () => {
+    const shots = manual([false, true])
+    const run = exportZip(items(3), { ...qr, format: 'png' })
+    run.catch(() => {})
+    await later(20)
+    expect(shots).toHaveLength(2)
+    shots[0]!(null)
+    await expect(run).rejects.toSatisfy((e: unknown) => e instanceof BatchExportError && /沒有畫出圖片/.test(e.message))
+    await later(250)
+    expect(shots).toHaveLength(2)
   })
 
   it('瀏覽器不能畫圖時請使用者改下載 SVG', async () => {

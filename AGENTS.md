@@ -115,6 +115,15 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 黃金解碼測試的圖（`test/fixtures/scan/`）離線產生，**不得從網路抓來路不明的測試圖**。
 新增 `zxing-wasm` 版本時要一起更新 repo 根目錄的 `NOTICE.md`（記哪些見 `docs/scan.md`「授權」）。
 
+## 存圖：每次重新畫，存完看圖還在不在
+
+瀏覽器會把已經畫好的畫布收掉，整塊變透明，不丟錯誤也不通知（WebKit 的畫圖行程死掉時就是這樣）；重新畫一塊是好的。
+
+- 要存成檔案或複製的點陣圖，一律經過 `src/utils/drawn-canvas.ts` 的 `saveDrawn`：當場新開一塊畫，存完再看是不是空的，空了重畫一次，
+  還是空的就不給檔案、說明原因。**不要拿畫面上的預覽去存。** 批次 PNG 在 `batch-export.ts` 照同一條規則。瀏覽器不給讀像素時看不出來，照舊給檔案。
+- iPhone 的複製要在點擊當下同步呼叫 `clipboard.write`，圖用 Promise 交進去；不要先 `await` 再呼叫。
+- 動到下載、複製、預覽時，build 後另跑 `node tests/e2e/blank-image-page.mjs`。
+
 ## 下載檔的四周留白（靜區）
 
 四邊至少 4 個模組：margin 由 `src/pure/qrGeometry.ts` 依模組數算（套件的 `margin` 是像素，不要寫死），外部寬高等於

@@ -13,6 +13,7 @@
   貼上的內容一律文字節點，預覽用 Vue 直接畫 `<svg>`，不用 `v-html`。`src/batch-gates.test.ts` 掃原始碼；隱私權頁「批次產生」那段跟著改。
 - **PNG 匯出的每一條失敗路徑都要 reject**（`src/utils/batch-export.ts`）：toBlob 回 null、讀 Blob 失敗（記憶體不足）都丟
   `BatchExportError`，畫面顯示原因、下載鈕恢復可按；等背景編碼時也聽取消，瀏覽器遲遲不交回圖片，按「取消」照樣馬上停。
+  每一張編碼完都看畫布是不是空了，空了就換一塊重畫一次，還是空的也丟 `BatchExportError`，不給裝著空白圖的 ZIP（見 `src/utils/drawn-canvas.ts`）。
   少一條，畫面就會一直停在「正在產生」（`batch-export.test.ts`、`BatchTool.test.ts`）。
 - **單次上限 `BATCH_MAX_ROWS`**（`src/pure/batch/rows.ts`，註解有實測數字）。要調高或加更大的圖片大小，先在 Chromium 與 WebKit
   實測 2,000 張 PNG 的時間與 ZIP 大小。

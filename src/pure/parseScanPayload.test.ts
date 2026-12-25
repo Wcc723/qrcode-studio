@@ -277,6 +277,52 @@ describe('放不進本站表單的內容不交棒', () => {
       expect(r.kind).toBe('text')
       expect(r.data).toBeNull()
     })
+
+  it.each(['WIFI:T:;S:;P:;;', 'WIFI: S:;P:12345678;;', 'wifi:t:WPA;p:12345678;;', 'WIFI:P:12345678', 'MATMSG:to:;sub:hi;;', 'MATMSG:BODY:hi'])(
+    '有這種格式的欄位、只是少了最重要的那一欄，照舊不交棒：%s', (text) => {
+      expect(parseScanPayload(text)).toMatchObject({ kind: 'text', data: null })
+    })
+
+  it.each([
+    'WiFi: Cafe123 / 密碼: 88888888', 'WiFi：Cafe123', 'WiFi: Cafe123', 'Wifi:Cafe123\n密碼:88888888', 'WiFi: 帳號:guest;密碼:1234',
+    'WiFi: Cafe123；密碼：88888888', 'WiFi: cafe_5G, password: 1234', 'WiFi:\nName: Cafe\nPassword: 1234',
+    'WIFI: 巷口咖啡 密碼 88888888', 'WIFI:巷口咖啡 密碼:88888888', 'WiFi:請洽櫃台',
+  ])('只是用 WiFi: 開頭、人寫的一般文字：當一般文字交棒，一字不改：%j', (text) => {
+    const r = parseScanPayload(text)
+    expect(r).toMatchObject({ kind: 'text', data: { text } })
+    expect(r.kind === 'text' && r.data && buildPayload('text', r.data)).toBe(text)
+  })
+})
+
+describe('寫壞的 WIFI:、MATMSG: 碼不能當成一般文字：再做一張還是壞的，而且沒有提醒', () => {
+  it.each([
+    // 只有開頭、寫到一半
+    'WIFI:', 'WIFI: ', 'WIFI:;;', 'WIFI:T', 'MATMSG:', 'MATMSG:TO',
+    // 欄名寫全名、沒有欄名、寫成別的格式
+    'WIFI:SSID:Home;PASS:12345678;;', 'WIFI:TYPE:WPA2;SSID:咖啡;KEY:12345678;HIDDEN:false', 'WIFI:SSID:CafeP:12345678;;', 'WIFI:Home;12345678;;', 'WIFI:Cafe123;;',
+    'WIFI:S=Home;T=WPA;P=12345678;;', 'WIFI:ssid=Home&password=12345678', 'WIFI:{"ssid":"Home","password":"12345678"}', 'WIFI:"T":"WPA","S":"Home"',
+    'WIFI:T%3AWPA%3BS%3AHome%3B%3B', 'MATMSG:a@b.com;Hi;Yo;;', 'MATMSG:EMAIL:a@b.com;SUBJECT:Hi',
+    // 分號跑到前面、全形標點、多了跳脫、夾著看不見的字
+    'WIFI:;T:WPA;S:Home;P:12345678;;', 'WIFI:;P:12345678;;', 'MATMSG:;SUB:hi;;', 'WIFI:T：WPA；S：Home；P：12345678；；', 'WIFI:T：WPA，S：Home，P：12345678',
+    'WIFI:S\\:Home\\;T\\:WPA\\;P\\:12345678', 'WIFI:\u200bT:WPA,\u200bS:Home',
+    // 沒有分號、換了分隔字，或名稱是中文
+    'WIFI: TYPE:WPA, SSID:Office, PASS:abcd1234', 'WIFI:TYPE:WPA|SSID:咖啡館|PASS:abcd1234', 'WIFI:WPA,咖啡館,abcd1234', 'WIFI:咖啡館,P:abcd1234',
+    'WIFI: 咖啡館,abcd1234', 'WIFI:密碼:12345678', 'WiFi: Password: 12345678', 'WIFI:名稱:Office;密碼:abcd1234',
+    'WIFI:\n  ssid: Office\n  password: abcd1234', 'WIFI:<ssid>咖啡館</ssid><key>abcd1234</key>', 'WIFI:SSID→咖啡館,PASS→abcd1234', 'WIFI: Office,abcd1234',
+    // 欄名是中文或長得像英文的字母
+    'WIFI:加密:WPA;名稱:Office;密碼:abcd1234', 'WIFI:名稱:Office;密碼:abcd1234;;', 'WIFI:\u0405:Office;\u0420:abcd1234', 'WIFI:【S】:Office;【P】:abcd1234',
+    // 程式沒帶到值、包了兩層
+    'WIFI: null', 'WiFi: undefined', 'WIFI: ${ssid}', 'WiFi: %SSID% %PASSWORD%', 'WIFI: T%253AWPA%253BS%253AOffice', 'WIFI:WIFI:咖啡館', 'WIFI: S', 'WiFi: SSID:',
+    'WiFi: $ssid 密碼: $password', 'WiFi: %s 密碼: %s', 'WiFi: YOUR_SSID / YOUR_PASSWORD', 'WiFi: None 密碼: None', 'WiFi: \\u5c0f 密碼: 88888888',
+    // 名稱空著、只有設定、夾著中文的別種格式
+    'WiFi: 名稱:;密碼:88888888', 'WiFi: 名稱: 密碼: 88888888', 'WiFi:\n名稱:\n密碼: 88888888', 'WiFi:  / 密碼: 88888888', 'WiFi: Network: Password: 12345678',
+    'WiFi:名稱:咖啡館,密碼:88888888,隱藏:否', 'WiFi:名稱=咖啡館&密碼=88888888', 'WiFi:咖啡館|88888888|1|0', 'WiFi:name:咖啡館\npass:88888888', 'wifi://咖啡館:88888888',
+    'WiFi:S小日子咖啡 P88888888', 'WiFi: SAE,Cafe123,88888888',
+    // 沒有人會手寫 MATMSG: 開頭
+    'MATMSG: a@b.com,Hi,Yo', 'MATMSG:收件人:a@b.com;主旨:訂位;內文:兩位', 'MATMSG: undefined',
+  ])('%j', (text) => {
+    expect(parseScanPayload(text)).toMatchObject({ kind: 'text', data: null })
+  })
 })
 
 describe('外部來源的合法寫法讀得對', () => {

@@ -5,12 +5,15 @@
  * - 取消：呼叫端 abort 之後，下一張開始前就停（等背景編碼時也是），丟出 AbortError，已經做好的檔案全部丟掉。
  * - PNG 用同一張 canvas 一張一張畫。toBlob 在呼叫當下就複製了畫面，所以不必等它編碼完才畫下一張，
  *   同時最多讓 PNG_IN_FLIGHT 張在背景編碼。
+ * - 每張存完都看圖還在不在（見 drawn-canvas.ts）：空的就換一張新的 canvas 重畫，還是空就整包停下來說明，不把空白的圖包進去。
+ *   不要的那一次也佔一個編碼的名額；等重畫、等名額的時候，前面的圖編碼失敗一樣馬上停。
  * - 產物不寫進任何儲存空間；ZIP 的 Blob 交給 saveBlob 下載後就由瀏覽器回收。
  */
 import { artifactPlan, artifactSvg, type ArtifactSettings } from '@/pure/batch/artifact'
-import { paintPlan, type PlanCanvas } from '@/pure/raster'
+import { paintPlan, type PlanCanvas, type RasterPlan } from '@/pure/raster'
 import { zipParts, type ZipEntry } from '@/pure/batch/zip'
 import type { Locale } from '@/i18n/locale'
+import { REDRAW_WAIT_MS, isBlankCanvas } from '@/utils/drawn-canvas'
 
 export interface ExportItem {
   /** checkRows 的 normalized */
@@ -108,30 +111,45 @@ export async function exportZip(items: readonly ExportItem[], opts: ExportOption
       }
     }
   } else {
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new BatchExportError(m.noCanvas)
+    let canvas = document.createElement('canvas')
+    if (!canvas.getContext('2d')) throw new BatchExportError(m.noCanvas)
     const pending = new Set<Promise<void>>()
+    let fail!: (reason: unknown) => void
+    const failed = new Promise<never>((_, reject) => { fail = reject })
+    failed.catch(() => {}) // 沒有人在等的時候失敗，也不要變成沒人處理的錯誤
+    /** failed 放前面：兩個都有結果時以失敗為準 */
+    const wait = (task: Promise<unknown>) => unlessAborted(Promise.race([failed, task]), opts.signal)
+    /** 畫一張並開始編碼；畫好的圖不見了就回 false */
+    const encode = (plan: RasterPlan, keep: (data: Uint8Array) => void): boolean => {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return false
+      canvas.width = plan.width
+      canvas.height = plan.height
+      paintPlan(ctx as unknown as PlanCanvas, plan)
+      const bytes = toPngBytes(canvas, m.outOfMemory)
+      const lost = isBlankCanvas(canvas)
+      const job: Promise<void> = (lost ? bytes.then(() => {}, () => {}) : bytes.then(keep, fail)).finally(() => pending.delete(job))
+      pending.add(job)
+      return !lost
+    }
     for (let i = 0; i < total; i++) {
       throwIfAborted(opts.signal)
       const plan = artifactPlan(items[i]!.normalized, opts)
       if (plan === null) throw new BatchExportError(m.pngFailed(items[i]!.name))
-      canvas.width = plan.width
-      canvas.height = plan.height
-      paintPlan(ctx as unknown as PlanCanvas, plan)
-      const name = items[i]!.name
-      const at = i
-      const job: Promise<void> = toPngBytes(canvas, m.outOfMemory).then((data) => {
-        entries[at] = { name, data }
+      const keep = (data: Uint8Array) => {
+        entries[i] = { name: items[i]!.name, data }
         done++
         report()
-      }).finally(() => pending.delete(job))
-      // 失敗由下面的 race／all 丟出來；這裡先接住，同一批其他張再失敗時才不會變成沒人處理的錯誤
-      job.catch(() => {})
-      pending.add(job)
-      if (pending.size >= PNG_IN_FLIGHT) await unlessAborted(Promise.race(pending), opts.signal)
+      }
+      for (let tries = 0; ; tries++) {
+        if (pending.size >= PNG_IN_FLIGHT) await wait(Promise.race(pending))
+        if (encode(plan, keep)) break
+        if (tries) throw new BatchExportError(m.outOfMemory)
+        await wait(new Promise<void>(resolve => setTimeout(resolve, REDRAW_WAIT_MS)))
+        canvas = document.createElement('canvas')
+      }
     }
-    await unlessAborted(Promise.all(pending), opts.signal)
+    await wait(Promise.all(pending))
     throwIfAborted(opts.signal)
   }
 

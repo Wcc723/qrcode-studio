@@ -8,6 +8,7 @@
  *   一定做得出意思相同的內容（`handoffSafe` 把關，往返測試釘住）。
  * - 判不出類型就是 `text`，絕不臆測。連最重要的那一欄都沒有（例如缺 SSID 的 WIFI:）也回 text，
  *   但 `data` 是 null：再做一張只會多一個壞掉的 QR Code。
+ * - 只是剛好用 `WiFi:` 開頭、看得出是人寫給人看的，照一般文字處理（`handwritten`）；看不出來的照舊當成寫壞的碼。
  * - 解析結果只是資料；是否可以點開由 `classifyUri` 單獨決定，且只認 http/https。
  */
 import type { QrType } from '@/types'
@@ -114,13 +115,56 @@ function readFields(body: string, mark: RegExp): { fields: Map<string, string>; 
 
 const hasOnly = (fields: Map<string, string>, keys: string[]) => [...fields.keys()].every(k => keys.includes(k))
 
-type Recognized<T> = { data: T | null } | null
+/** 連最重要的那一欄都沒有時：`plain` 是人寫的一般文字，`broken` 是寫壞的碼 */
+type Recognized<T> = { data: T | null } | 'broken' | 'plain'
 
-/** null：連網路名稱都沒有，不算認得出來 */
+const HAS_NON_ASCII = /[^\0-\x7f]/
+const PASSWORD_WORD = /密碼|密码|パスワード|비밀번호/
+const PASSWORD_LABEL = '(?:密碼|密码|パスワード|비밀번호|password|pass|pwd?)\\s*:'
+
+/** 格式碼、沒填好的範本才會有的樣子，有一種就不當成人寫的 */
+const MACHINE_TRACES = [
+  /[<>{}→«»$=]|\S\|\S|\[\w|%[\w@]|#\w+#|__|your_/i, // 標籤、`名稱=值`、網址編碼、沒帶入的變數
+  /^[;[("'“‘【「/,]|;;|[;:]$/, // 分號或引號開頭、寫到一半
+  /^wifi\s*:|^(?:ssid|.)$|^[\w+/-]{24,}$/iu, // 開頭重複、只有欄名、整段是編碼過的
+  /(?:^|[^a-z0-9])(?:wpa\w*|wep|sae|nopass|true|false|none|null|undefined|nan)(?:$|[^a-z0-9])/i, // 只有程式會寫的值
+  /(?:^|[^a-z0-9])(?:[be]?ssid|psk|type|security|auth|encryption|hidden|key|ph2)\s*:|(?:加密|安全性|隱藏|隐藏|非公開|숨김)\s*:/i, // 設定的欄名
+  /(?:^|[^\p{L}\p{N}])\p{L}\s*:/u, // 單一個字母的欄名（S:、P:，也包括長得像的外文字母）
+  new RegExp(`^${PASSWORD_LABEL}|:\\s*${PASSWORD_LABEL}|:[^\\S\\n]*(?:[\\n;,]|/(?!/))`, 'i'), // 有欄名沒有內容，或只有密碼沒有名稱
+]
+
+/**
+ * 開頭是 `WIFI:`、卻沒有網路名稱的內容，是不是人寫給人看的，像「WiFi: Cafe123 / 密碼: 88888888」。
+ *
+ * 把寫壞的碼當成一般文字，使用者會再做一張一樣壞的、而且不知道它壞；反過來只是少一顆按鈕。
+ * 所以看不出來的一律當成寫壞的：先排除有格式碼樣子的，剩下的還要有人寫的樣子。
+ * - 開頭是格式碼那種全大寫的 `WIFI:`：要寫了「密碼」，而且沒有用分號隔開
+ * - 冒號後面沒有空格：要寫了「密碼:」，不能有英文欄名（`name:`）；開頭不是全大寫時，整段都是中文這類的字也算
+ * - 整段都是英數：冒號後面要空一格，而且沒有用分號隔開
+ * - 用分號隔開的：每個欄名都要是中文這類的字
+ * 全形標點、反斜線、看不見的字元先整理掉再看，寫壞的碼才不會因此漏過去。
+ */
+function handwritten(source: string): 'plain' | 'broken' {
+  const tidy = source.slice('WIFI:'.length).normalize('NFKC').replace(/∶/g, ':').replace(/[\\\p{Cf}]|(?!\s)\p{Cc}/gu, '')
+  const text = tidy.trim()
+  if (!text || /\\u[0-9a-f]{4}/i.test(source) || MACHINE_TRACES.some(trace => trace.test(text))) return 'broken'
+  const fields = text.includes(';')
+  const upper = source.startsWith('WIFI:')
+  if (upper && (fields || !PASSWORD_WORD.test(text))) return 'broken'
+  if (!/^\s/.test(tidy)) {
+    if (/[a-z]\s*:/i.test(text)) return 'broken'
+    const wordsOnly = !upper && HAS_NON_ASCII.test(text) && !/[a-z0-9]/i.test(text)
+    if (!wordsOnly && !/(?:密碼|密码|パスワード|비밀번호)\s*:/.test(text)) return 'broken'
+  }
+  if (!fields) return 'plain'
+  const names = text.split(';').filter(part => part.includes(':')).map(part => part.slice(0, part.indexOf(':')))
+  return names.length > 0 && names.every(name => HAS_NON_ASCII.test(name)) ? 'plain' : 'broken'
+}
+
 function parseWifi(text: string): Recognized<WifiInputData> {
   const { fields, clean } = readFields(text.slice('WIFI:'.length), WIFI_MARK)
   const ssid = fields.get('S')
-  if (!ssid) return null
+  if (!ssid) return handwritten(text)
   const encryption = fields.get('T') || 'nopass'
   const password = fields.get('P') ?? ''
   const hidden = fields.get('H') ?? 'false'
@@ -134,7 +178,7 @@ function parseWifi(text: string): Recognized<WifiInputData> {
 function parseMatmsg(text: string): Recognized<EmailInputData> {
   const { fields, clean } = readFields(text.slice('MATMSG:'.length), MATMSG_MARK)
   const to = fields.get('TO')?.trim()
-  if (!to) return null
+  if (!to) return 'broken'
   const fits = clean && hasOnly(fields, ['TO', 'SUB', 'BODY'])
   return { data: fits ? { to, subject: fields.get('SUB') ?? '', body: (fields.get('BODY') ?? '').replace(/\r\n|\r/g, '\n') } : null }
 }
@@ -167,6 +211,7 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
   const as = <K extends QrType>(kind: K, data: PayloadInputMap[K] | null) =>
     ({ kind, data: handoffSafe(kind, data), uri }) as ParsedScanPayload
   const incomplete: ParsedScanPayload = { kind: 'text', data: null, uri }
+  const plain: ParsedScanPayload = { kind: 'text', data: { text: raw }, uri }
 
   const text = raw.trimStart()
   const rest = text.slice(text.indexOf(':') + 1)
@@ -174,11 +219,11 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
 
   if (upper.startsWith('WIFI:')) {
     const wifi = parseWifi(text)
-    return wifi ? as('wifi', wifi.data) : incomplete
+    return wifi === 'plain' ? plain : wifi === 'broken' ? incomplete : as('wifi', wifi.data)
   }
   if (upper.startsWith('MATMSG:')) {
     const mail = parseMatmsg(text)
-    return mail ? as('email', mail.data) : incomplete
+    return typeof mail === 'string' ? incomplete : as('email', mail.data)
   }
   if (upper.startsWith('SMSTO:')) {
     return /^\s*(?::|$)/.test(rest) ? incomplete : as('sms', parseSmsto(rest))
@@ -195,5 +240,5 @@ export function parseScanPayload(raw: string): ParsedScanPayload {
   }
   // 寫壞的網址（http://、連接埠超出範圍）也標成網址，過不了 buildUrl 就不交棒
   if (uri.scheme && WEB_SCHEMES.has(uri.scheme)) return as('url', { url: raw.trim() })
-  return { kind: 'text', data: { text: raw }, uri }
+  return plain
 }

@@ -4,7 +4,7 @@
  *
  *     npm run build && PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/e2e/early-input-page.mjs
  *
- * - 把 .js 檔延後 2 秒才回應，在空窗裡操作，操作前先確認程式真的還沒接手。
+ * - .js 檔先扣著不回應，操作完、確認程式真的還沒接手，才放行。不用固定的秒數：機器忙的時候會來不及。
  * - 重新整理、按上一頁時，瀏覽器自己填回來的舊內容不能留下來（隱私頁寫的是重新整理就清空）。
  * - 網頁用正式網址開，內容由 dist 回；其他網站的請求一律擋掉，不會進統計。
  */
@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const HOST = 'www.pocketool.app'
-const DELAY = 2000
 
 function loadPlaywright() {
   const require = createRequire(join(ROOT, 'package.json'))
@@ -122,14 +121,14 @@ function check(name, ok, detail = '') {
 }
 
 async function run(browser, engine, { name, path, wait, early, late, result, want }) {
-  /** 只延後到程式接手為止，之後才載的（讀條碼的程式）照正常速度 */
-  let slow = true
+  let release
+  const operated = new Promise((done) => { release = done })
   const context = await browser.newContext({ locale: 'zh-TW', serviceWorkers: 'block' })
   await context.route('**/*', async (route) => {
     const url = new URL(route.request().url())
     if (url.protocol === 'blob:') return route.continue()
     if (url.hostname !== HOST || url.pathname.startsWith('/cdn-cgi/')) return route.abort()
-    if (slow && url.pathname.endsWith('.js')) await new Promise((done) => setTimeout(done, DELAY))
+    if (url.pathname.endsWith('.js')) await operated
     return route.fulfill(fromDist(url.pathname)).catch(() => {})
   })
   const page = await context.newPage()
@@ -142,8 +141,8 @@ async function run(browser, engine, { name, path, wait, early, late, result, wan
     await page.mouse.click(5, 5)
     await early(page)
     const before = await page.evaluate(() => !document.querySelector('#app')?.__vue_app__)
+    release()
     await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__, null, { timeout: 30_000 })
-    slow = false
     if (late) await late(page)
     let got
     for (let i = 0; i < 25; i += 1) {
@@ -155,6 +154,7 @@ async function run(browser, engine, { name, path, wait, early, late, result, wan
   } catch (e) {
     check(`[${engine}] ${name}`, false, e.message.split('\n')[0])
   }
+  release()
   await context.close()
 }
 

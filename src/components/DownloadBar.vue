@@ -8,7 +8,7 @@ defineProps<{
   copy?: () => void
   /** 「下載格式」說明框的 id：四顆按鈕都用 aria-describedby 指到它（說明也講了「複製」） */
   describedby?: string
-  /** 複製的結果：按鈕暫時改成「已複製」，下面的狀態列寫出結果（手機預覽列按的也在這裡報讀） */
+  /** 複製的結果：按鈕暫時改成「已複製」，下面的狀態列寫出結果（手機預覽列按的也在這裡報讀）。圖畫不出來、沒有下載時也寫在這裡 */
   copyStatus?: CopyStatus
 }>()
 const t = useUiCopy().preview
@@ -30,5 +30,6 @@ const t = useUiCopy().preview
   <p role="status" data-test="copy-status" class="text-sm">
     <span v-if="copyStatus === 'copied'" class="block mt-2 font-600 text-muted">{{ t.copiedMessage }}</span>
     <span v-else-if="copyStatus === 'failed'" class="block mt-2 font-700 text-rose-600">{{ t.copyFailed }}</span>
+    <span v-else-if="copyStatus === 'download-failed'" class="block mt-2 font-700 text-rose-600">{{ t.downloadFailed }}</span>
   </p>
 </template>

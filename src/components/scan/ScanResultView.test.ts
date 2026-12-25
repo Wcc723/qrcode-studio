@@ -146,6 +146,18 @@ describe('本站表單放不進去的內容：留完整原文與複製，不給�
     expect(w.find('[data-test="scan-keep-note"]').text()).toContain('可以複製')
   })
 
+  it('「WiFi: 名稱 / 密碼: …」這種一般文字：可以再做一張，不說少了資料', () => {
+    const w = view(qr('WiFi: Cafe123 / 密碼: 88888888'))
+    expect(w.find('[data-test="scan-kind"]').text()).toBe('純文字')
+    expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(true)
+    expect(w.find('[data-test="scan-keep-note"]').exists()).toBe(false)
+  })
+
+  it('說的原因對得上：WPA2 的寫法、姓名連在一起寫', () => {
+    expect(view(qr('WIFI:T:WPA2;S:Home;P:abcd1234;;')).find('[data-test="scan-keep-note"]').text()).toContain('WPA2')
+    expect(view(qr('BEGIN:VCARD\r\nVERSION:3.0\r\nN:王;小明;;;\r\nFN:王小明\r\nTEL:0912345678\r\nEND:VCARD')).find('[data-test="scan-keep-note"]').text()).toContain('姓名連在一起')
+  })
+
   it('換成放得進去的內容，按鈕就回來', async () => {
     const w = view(qr('WIFI:T:SAE;S:Lab;P:secret;H:false;;'))
     expect(w.find('[data-test="scan-regenerate"]').exists()).toBe(false)

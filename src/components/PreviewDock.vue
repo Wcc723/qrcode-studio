@@ -26,7 +26,7 @@ const props = defineProps<{
   disabled: boolean
   download: (ext: 'png' | 'svg' | 'jpeg') => void
   copy?: () => void
-  /** 複製的結果。按鈕暫時改成「已複製」；失敗時在預覽列上方說明改用下載（報讀由 DownloadBar 的狀態列負責，這裡不重複） */
+  /** 複製的結果。按鈕暫時改成「已複製」；失敗（沒複製到、沒畫出圖）時在預覽列上方說明（報讀由 DownloadBar 的狀態列負責，這裡不重複） */
   copyStatus?: CopyStatus
 }>()
 const emit = defineEmits<{ expand: [] }>()
@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
 <template>
   <Transition name="dock">
     <div v-show="visible" ref="root" class="preview-dock" data-test="preview-dock">
-      <p v-if="copyStatus === 'failed'" data-test="dock-copy-failed" class="max-w-screen-lg mx-auto px-4 pb-1.5 text-xs font-700 text-rose-600">{{ t.copyFailed }}</p>
+      <p v-if="copyStatus === 'failed' || copyStatus === 'download-failed'" data-test="dock-copy-failed" class="max-w-screen-lg mx-auto px-4 pb-1.5 text-xs font-700 text-rose-600">{{ copyStatus === 'failed' ? t.copyFailed : t.downloadFailed }}</p>
       <div class="max-w-screen-lg mx-auto px-4 flex items-center gap-2">
         <button type="button" class="mr-auto min-w-0 min-h-11 flex items-center gap-2.5 p-0 bg-transparent text-left rounded-xl" data-test="dock-expand" @click="emit('expand')">
           <span class="dock-thumb" aria-hidden="true">

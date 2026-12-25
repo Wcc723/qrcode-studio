@@ -7,16 +7,22 @@ import { putScanHandoff, takeScanHandoff, clearScanHandoff } from '@/utils/scan-
 import StylePanel from './StylePanel.vue'
 import { COPY_MESSAGES, SIZE_ERROR } from '@/composables/useQrCode'
 import { defaultStyle } from '@/types'
+import { uiCopyZh } from '@/locales/ui'
 
 // 記下每個 QR Code 物件的畫法與下載呼叫：預覽框畫 canvas、手機預覽列的縮圖畫 svg，每次變動各建一個新的
-type Made = { type: string; download: (...a: unknown[]) => unknown }
-const qr = vi.hoisted(() => ({ made: [] as Made[] }))
+// 圖存成 data: 網址時帶著畫法，認得出下載的是哪一種；empty 是「畫好的圖不見了」
+type Made = { type: string }
+const qr = vi.hoisted(() => ({ made: [] as Made[], empty: false }))
 vi.mock('qr-code-styling', () => ({
   default: class {
-    download = vi.fn()
     rec: Made
-    constructor(o: { type: string }) { this.rec = { type: o.type, download: this.download }; qr.made.push(this.rec) }
-    append() {}
+    constructor(o: { type: string }) { this.rec = { type: o.type }; qr.made.push(this.rec) }
+    append(box: HTMLElement) {
+      const canvas = document.createElement('canvas')
+      const ctx = { getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(qr.empty ? 0 : 255) }) }
+      Object.assign(canvas, { getContext: () => ctx, toDataURL: (type: string) => `data:${type},${this.rec.type}` })
+      box.appendChild(canvas)
+    }
     async getRawData() { return new Blob(['png'], { type: 'image/png' }) }
   },
 }))
@@ -241,12 +247,42 @@ describe('手機底部預覽列（#11）', () => {
     await w.find('input[type="url"]').setValue('https://example.com')
     await flushPromises()
     expect(new Set(qr.made.map((m) => m.type))).toEqual(new Set(['canvas', 'svg']))
+    const files: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { files.push(`${this.download} ${this.href}`) })
     await w.find('[data-test="dock-png"]').trigger('click')
     await flushPromises()
-    const canvas = qr.made.findLast((m) => m.type === 'canvas')! // 最後畫的那一份
-    const svg = qr.made.findLast((m) => m.type === 'svg')!
-    expect(canvas.download).toHaveBeenCalledWith({ name: 'qrcode', extension: 'png' })
-    expect(svg.download).not.toHaveBeenCalled()
+    expect(files).toEqual(['qrcode.png data:image/png,canvas'])
+    click.mockRestore()
+  })
+
+  it('圖畫不出來：不給檔案，預覽列與狀態列都說明；再按一次先收掉，畫得出來就不再說', async () => {
+    const io = phone()
+    const w = mount(GeneratorTool, { props: { defaultType: 'url' } })
+    await io.narrow()
+    io.below(true)
+    await w.find('input[type="url"]').setValue('https://example.com')
+    await flushPromises()
+    const files: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { files.push(this.download) })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      qr.empty = true
+      await w.find('[data-test="dock-png"]').trigger('click')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(files).toEqual([])
+      expect(w.find('[data-test="copy-status"]').text()).toBe(uiCopyZh.preview.downloadFailed)
+      expect(w.find('[data-test="dock-copy-failed"]').text()).toBe(uiCopyZh.preview.downloadFailed)
+      qr.empty = false
+      await w.find('[data-test="dl-jpg"]').trigger('click')
+      expect(w.find('[data-test="copy-status"]').text()).toBe('')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(files).toEqual(['qrcode.jpeg'])
+      expect(w.find('[data-test="copy-status"]').text()).toBe('')
+    } finally {
+      qr.empty = false
+      vi.useRealTimers()
+      click.mockRestore()
+    }
   })
 
   it('超過容量時預覽列的下載與複製也停用', async () => {

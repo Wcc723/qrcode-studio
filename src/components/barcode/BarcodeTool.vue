@@ -21,7 +21,7 @@ const pngPresets = pngPresetsFor(locale)
 
 const {
   error, notice, pattern, previewSvg, printInfo, pngSize,
-  downloadSvg, downloadPng, liveMessage, flushMessage, meta, canDownload,
+  downloadSvg, downloadPng, downloadFailed, liveMessage, flushMessage, meta, canDownload,
 } = useBarcode(raw, sym, locale)
 
 // /scan/ 交棒過來的一維碼。只在瀏覽器端取、取一次就清掉；
@@ -76,5 +76,8 @@ const png = computed(() => pngSize(scale.value))
       <button data-test="dl-svg" class="btn-secondary" :disabled="!canDownload"
         @click="downloadSvg()"><span class="i-lucide-download" aria-hidden="true" /><span class="sr-only">{{ t.download }}</span>SVG</button>
     </div>
+    <p role="status" data-test="bc-download-status" class="text-sm">
+      <span v-if="downloadFailed" class="block mt-2 font-700 text-rose-600">{{ t.downloadFailed }}</span>
+    </p>
   </div>
 </template>

@@ -43,6 +43,8 @@ export interface BarcodeCopy {
   pngHelp: [string, string]
   pngInfo: (w: number, h: number, dpi: number) => string
   download: string
+  /** 圖畫不出來，沒有給檔案 */
+  downloadFailed: string
   previewLabel: (symbology: string, text: string) => string
   printWidth: (mm: number) => string
   narrowest: (mm: number) => string
@@ -70,6 +72,7 @@ export const barcodeCopy: Record<Locale, BarcodeCopy> = {
     ],
     pngInfo: (w, h, dpi) => `PNG ${w} × ${h} 像素，照建議寬度印約 ${dpi} DPI`,
     download: '下載 ',
+    downloadFailed: 'PNG 沒有畫出來，所以沒有下載。請再按一次；還是不行就改下載 SVG。',
     previewLabel: (symbology, text) => `${symbology} 條碼，內容 ${text}`,
     printWidth: mm => `建議列印寬度 ${mm} mm`,
     narrowest: mm => `最細的線 ${mm} mm`,
@@ -91,6 +94,7 @@ export const barcodeCopy: Record<Locale, BarcodeCopy> = {
     ],
     pngInfo: (w, h, dpi) => `PNG ${w} × ${h} px, about ${dpi} DPI at the suggested width`,
     download: 'Download ',
+    downloadFailed: 'The PNG could not be drawn, so it was not downloaded. Try again, or download the SVG instead.',
     previewLabel: (symbology, text) => `${symbology} barcode: ${text}`,
     printWidth: mm => `Suggested print width ${inch(mm)} in (${mm} mm)`,
     narrowest: mm => `Narrowest bar ${mm} mm (${mil(mm)} mil)`,

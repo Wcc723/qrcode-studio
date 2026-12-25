@@ -9,6 +9,14 @@
 export function saveBlob(blob: Blob, filename: string, revokeAfterMs = 1000): void {
   if (typeof window === 'undefined') return
   const url = URL.createObjectURL(blob)
+  saveUrl(url, filename)
+  // 不能在 click() 之後同步 revoke：部分瀏覽器是非同步去讀那個 blob URL，
+  // 撤銷太早會下載到 0 byte 的檔案。延後一拍再回收，避免記憶體洩漏。
+  setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs)
+}
+
+/** 觸發瀏覽器下載一個 data: 或 blob: 網址 */
+export function saveUrl(url: string, filename: string): void {
   const a = document.createElement('a')
   a.href = url
   a.download = filename
@@ -17,7 +25,4 @@ export function saveBlob(blob: Blob, filename: string, revokeAfterMs = 1000): vo
   document.body.appendChild(a)
   a.click()
   a.remove()
-  // 不能在 click() 之後同步 revoke：部分瀏覽器是非同步去讀那個 blob URL，
-  // 撤銷太早會下載到 0 byte 的檔案。延後一拍再回收，避免記憶體洩漏。
-  setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs)
 }

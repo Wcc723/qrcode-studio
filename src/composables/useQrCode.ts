@@ -4,23 +4,48 @@ import type { QrStyleOptions } from '@/types'
 import { exceedsQrCapacity } from '@/pure/qrCapacity'
 import { toQrByteString } from '@/pure/qrByteString'
 import { qrModuleCount, quietZoneGeometry, type QrGeometry } from '@/pure/qrGeometry'
-import { saveBlob } from '@/utils/save-blob'
+import { isBlankCanvas, saveDrawn } from '@/utils/drawn-canvas'
+import { saveUrl } from '@/utils/save-blob'
 import { previewCopy } from '@/locales/ui'
 
-/** 把帶透明的 PNG 疊到白底上，輸出 JPEG（品質 0.92，與 canvas 預設相同）。瀏覽器不支援時回 null。 */
-export async function flattenToJpeg(png: Blob, background = '#ffffff'): Promise<Blob | null> {
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null
-  const bitmap = await createImageBitmap(png)
+/** 等圖畫完最多等這麼久（毫秒）。套件載入圖片（LOGO）失敗時不會通知，沒有期限的話按了會一直沒有反應 */
+const DRAW_LIMIT_MS = 10_000
+
+/** 失敗或等太久都是 null */
+function inTime<T>(task: Promise<T>): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), DRAW_LIMIT_MS)
+    task.then(resolve, () => resolve(null)).finally(() => clearTimeout(timer))
+  })
+}
+
+/** 套件畫完了沒 */
+async function drawn(qr: QrInstance): Promise<boolean> {
+  // 套件只有這個內部的 Promise 說畫完了；哪天沒有了就改用 getRawData，它會先等畫完，只是多編碼一次
+  return !!await inTime(Promise.resolve(qr._canvasDrawingPromise ?? qr.getRawData('png')).then(() => true))
+}
+
+/** 存成 data: 網址；太大或記憶體不足時瀏覽器給的是沒有內容的 `data:,`，當成沒有 */
+function dataUrl(canvas: HTMLCanvasElement, type: 'image/png' | 'image/jpeg', quality?: number): string | null {
+  const url = canvas.toDataURL(type, quality)
+  return url.startsWith('data:image/') ? url : null
+}
+
+/**
+ * 透明背景的圖疊到白底上，輸出 JPEG 的 data: 網址。JPEG 沒有透明，直接編碼時透明的地方會變成黑色，
+ * 深色的方塊壓在黑底上就掃不出來。白底那一塊畫好又不見了就回 null；原圖還在不在由 saveDrawn 看。
+ */
+function jpegOnWhite(source: HTMLCanvasElement): string | null {
   const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
+  canvas.width = source.width
+  canvas.height = source.height
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
-  ctx.fillStyle = background
+  ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(bitmap, 0, 0)
-  bitmap.close?.()
-  return new Promise(resolve => canvas.toBlob(b => resolve(b), 'image/jpeg', 0.92))
+  ctx.drawImage(source, 0, 0)
+  const url = dataUrl(canvas, 'image/jpeg', 0.92)
+  return isBlankCanvas(canvas) ? null : url
 }
 
 /**
@@ -67,8 +92,8 @@ export function mapToQrOptions(data: string, s: QrStyleOptions): QrOptions {
   return opts
 }
 
-/** 複製圖片的結果：GeneratorTool 記著，預覽框下的按鈕列與手機預覽列都顯示 */
-export type CopyStatus = 'idle' | 'copied' | 'failed'
+/** 複製圖片的結果，和圖畫不出來、沒有下載：GeneratorTool 記著，預覽框下的按鈕列與手機預覽列都顯示 */
+export type CopyStatus = 'idle' | 'copied' | 'failed' | 'download-failed'
 // 繁中的訊息（字串的正本在 src/locales/ui.ts，英文版也在那裡）
 export const COPY_MESSAGES = {
   copied: previewCopy.copiedMessage,
@@ -99,9 +124,10 @@ function loadLib(): Promise<QrLib> {
  * 每次有變動都建一個新的 qr-code-styling，不用它的 update()：
  * - update() 把新設定併進舊設定，沒寫的欄位留著舊值，取消漸層、移除 LOGO 之後畫面與下載的圖都還是舊的。
  * - 畫圖是非同步的，畫完才去讀物件上「目前的」畫布：慢的舊圖（要等 LOGO 載入）會畫到新的那塊上，下載也可能拿到畫一半的。
- *   各建各的，每一輪只碰得到自己的畫布；下載與複製拿到哪個物件，就等那一個畫完。
+ *   各建各的，每一輪只碰得到自己的畫布。
  *
- * 三件事改錯都不會有錯誤訊息，只會讓畫面空白：
+ * 四件事改錯都不會有錯誤訊息，只會讓畫面或存出來的圖空白：
+ * - 下載（PNG、JPG）與複製都照按下去那一刻的內容重新畫一塊，不拿預覽那一塊，存完再確認圖還在（見 drawn-canvas.ts）。
  * - qr-code-styling 的建構子會馬上畫一次，內容超過容量就丟例外。所以超過容量時不建，等內容變短再建；
  *   套件自己丟的例外也當成超過容量，下次輸入再試。
  * - 圖要自己放進容器。容器元素換掉（v-if 重建）時要把圖搬過去，否則新容器一直是空的；
@@ -170,33 +196,73 @@ export function useQrCode(
 
   onBeforeUnmount(() => { mounted = false; instance = null })
 
-  /** 下載或複製前：剛掛上、套件還沒載完時先載完並畫好 */
-  async function ready(): Promise<QrInstance | null> {
-    await load()
-    if (!instance) update()
-    return error.value ? null : instance
+  /**
+   * 預覽框那一塊放久了可能變空（見 drawn-canvas.ts）：空了就重畫。
+   * 剛從背景回來時畫圖的行程可能才正要重開，重畫之後隔一下再看一次。
+   */
+  let recheck: ReturnType<typeof setTimeout> | undefined
+  function restorePreview(again = true) {
+    clearTimeout(recheck)
+    if (!mounted || !instance || error.value || document.hidden) return
+    const canvas = container.value?.querySelector('canvas')
+    if (!canvas || !isBlankCanvas(canvas)) return
+    update()
+    if (again) recheck = setTimeout(() => restorePreview(false), 500)
+  }
+  const onReturn = () => restorePreview()
+  if (draw === 'canvas') {
+    onMounted(() => {
+      document.addEventListener('visibilitychange', onReturn)
+      window.addEventListener('pageshow', onReturn)
+    })
+    onBeforeUnmount(() => {
+      clearTimeout(recheck)
+      document.removeEventListener('visibilitychange', onReturn)
+      window.removeEventListener('pageshow', onReturn)
+    })
   }
 
-  async function download(extension: 'png' | 'svg' | 'jpeg') {
-    const qr = await ready()
-    if (!qr) return
-    // JPG 沒有透明：畫布上透明的地方編成 JPEG 會變成黑色，深色的方塊壓在黑底上就掃不出來。
-    // 透明背景時先輸出 PNG、疊到白底上再轉 JPG。PNG 與 SVG 照常保留透明。
-    if (extension === 'jpeg' && style.value.bgColor === 'transparent') {
-      const raw = await qr.getRawData('png')
-      const jpg = raw instanceof Blob ? await flattenToJpeg(raw) : null
-      if (jpg) { saveBlob(jpg, 'qrcode.jpeg'); return }
+  /** 照現在的內容與外觀重新畫一塊、存出來。放不下，或畫了兩次都是空的就回 null。 */
+  async function saveNew<T>(save: (canvas: HTMLCanvasElement) => T | null | Promise<T | null>): Promise<T | null> {
+    if (exceedsQrCapacity(data.value, style.value.errorCorrectionLevel) || !qrGeometry(data.value, style.value)) return null
+    const now: QrOptions = { ...options(), type: 'canvas' } // 等待的時候內容又改了，也照按下去那一刻的
+    await load()
+    if (!instance) update() // 一開始沒載到套件、這次載到了：預覽也一起補上
+    const saved = await saveDrawn(async () => {
+      const box = document.createElement('div')
+      const qr = new Ctor!(now)
+      qr.append(box)
+      return await drawn(qr) ? box.querySelector('canvas') : null
+    }, save)
+    restorePreview()
+    return saved
+  }
+
+  /** 回傳有沒有下載；沒有的話由畫面說明 */
+  async function download(extension: 'png' | 'svg' | 'jpeg'): Promise<boolean> {
+    try {
+      if (extension === 'svg') {
+        await load()
+        if (!instance) update()
+        if (error.value || !instance) return false
+        // 不用套件的 download()：LOGO 載入失敗時它會一直等，過了很久才突然下載也不對
+        const svg = await inTime(instance.getRawData('svg').then(raw => (raw as Blob).text()))
+        if (svg) saveUrl(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, 'qrcode.svg')
+        return !!svg
+      }
+      const clear = style.value.bgColor === 'transparent'
+      const url = await saveNew(canvas => (extension === 'jpeg' && clear ? jpegOnWhite(canvas) : dataUrl(canvas, `image/${extension}`)))
+      if (url) saveUrl(url, `qrcode.${extension}`)
+      return !!url
+    } catch {
+      return false
     }
-    qr.download({ name: 'qrcode', extension })
   }
 
   async function pngBlob(): Promise<Blob> {
-    const qr = await ready()
-    if (!qr) throw new Error('QR Code 還沒畫好')
-    const raw = await qr.getRawData('png')
-    if (!raw) throw new Error('沒有畫出圖片')
-    // 瀏覽器裡是 Blob；Node 裡是 Buffer
-    return raw instanceof Blob ? raw : new Blob([new Uint8Array(raw as unknown as Buffer)], { type: 'image/png' })
+    const png = await saveNew(canvas => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png')))
+    if (!png) throw new Error('沒有畫出圖片')
+    return png
   }
 
   /**

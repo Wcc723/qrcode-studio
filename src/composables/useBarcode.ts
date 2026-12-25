@@ -5,6 +5,7 @@ import { encodeBarcode, barcodeToSvg, barcodeGeometry, barcodeDownloadSvg } from
 import { symbologyMapFor } from '@/config/symbologies'
 import type { Locale } from '@/i18n/locale'
 import { barcodeCopy } from '@/locales/barcode'
+import { saveDrawn } from '@/utils/drawn-canvas'
 import { saveBlob } from '@/utils/save-blob'
 import { barcodeRasterPlan, paintPlan } from '@/pure/raster'
 
@@ -56,24 +57,38 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
     return { w: plan.width, h: plan.height, dpi: Math.round((scale / pattern.value.xDimensionMm) * 25.4) }
   }
 
+  /** PNG 畫不出來、沒有給檔案：按鈕下面說明。內容一改、或再按一次下載就收掉 */
+  const downloadFailed = ref(false)
+  let downloads = 0
+  function newDownload(): number {
+    downloadFailed.value = false
+    return ++downloads
+  }
+  watch([raw, sym], newDownload)
+
   function downloadSvg() {
     if (!pattern.value) return
     // 下載檔帶 mm 實體尺寸，置入排版軟體就是標稱尺寸（批次產生的 SVG 是同一份）。
+    newDownload()
     saveBlob(new Blob([barcodeDownloadSvg(pattern.value)], { type: 'image/svg+xml;charset=utf-8' }), 'barcode.svg')
   }
 
   async function downloadPng(scale = 4) {
     if (typeof window === 'undefined' || !pattern.value) return
+    const mine = newDownload()
     // 直接畫矩形而不是把 SVG 轉圖（原因見 src/pure/raster.ts）。批次產生的 PNG 用的是同一份畫法。
     const plan = barcodeRasterPlan(pattern.value, scale)
-    const canvas = document.createElement('canvas')
-    canvas.width = plan.width
-    canvas.height = plan.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return          // happy-dom 回傳 null，測試環境安靜退出
-    paintPlan(ctx, plan)
-    const blob = await new Promise<Blob | null>(res => canvas.toBlob(b => res(b), 'image/png'))
+    const blob = await saveDrawn(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = plan.width
+      canvas.height = plan.height
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return null
+      paintPlan(ctx, plan)
+      return canvas
+    }, canvas => new Promise<Blob | null>(res => canvas.toBlob(res, 'image/png')))
     if (blob) saveBlob(blob, 'barcode.png')
+    else if (mine === downloads) downloadFailed.value = true
   }
 
   // 切換符號學時保留輸入並重新驗證：使用者常在 EAN-13 與 ITF-14 之間比較同一組
@@ -94,7 +109,7 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
 
   return {
     validation, error, notice, pattern, previewSvg, printInfo, pngSize,
-    downloadSvg, downloadPng, liveMessage, flushMessage,
+    downloadSvg, downloadPng, downloadFailed, liveMessage, flushMessage,
     meta: computed(() => metaById[sym.value]),
     canDownload: computed(() => !!pattern.value),
   }

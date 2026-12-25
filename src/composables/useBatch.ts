@@ -359,7 +359,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
     // 完成訊息照按下去那一刻的清單寫：產生途中改了貼上的內容，ZIP 不受影響，訊息也不該跟著變
     const skipped = failed.value.length
     const unit = lineUnit.value
-    controller = new AbortController()
+    const mine = controller = new AbortController()
     busy.value = true
     status.value = ''
     exportError.value = ''
@@ -367,8 +367,9 @@ export function useBatch(locale: Locale = 'zh-TW') {
     try {
       const blob = await exportZip(items, {
         format: fmt, symbology: sym, ec: ec.value, qrSize: qrSize.value, barcodeScale: barcodeScale.value,
-        signal: controller.signal,
-        onProgress: (done, total) => { progress.value = { done, total } },
+        signal: mine.signal,
+        // 取消之後還在背景編碼的圖晚一點才回報，不能蓋掉下一次的進度
+        onProgress: (done, total) => { if (controller === mine) progress.value = { done, total } },
         locale,
       })
       saveBlob(blob, `${sym === 'qr' ? 'qrcode' : sym}-batch-${items.length}.zip`, ZIP_REVOKE_AFTER_MS)

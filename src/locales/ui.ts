@@ -143,6 +143,8 @@ export interface PreviewCopy {
   copied: string
   copiedMessage: string
   copyFailed: string
+  /** 圖畫不出來，沒有給檔案 */
+  downloadFailed: string
   dockExpand: string
   dockFormats: string
   /** 預覽列按鈕兩行字之間給報讀器的停頓（看不到）：繁中是全形逗號 */
@@ -159,6 +161,7 @@ export const previewCopy: PreviewCopy = {
   copied: '已複製',
   copiedMessage: '已複製 QR Code 圖片，可以直接貼進聊天或文件。',
   copyFailed: '複製沒有成功，請改用下載 PNG。',
+  downloadFailed: '圖片沒有畫出來，所以沒有下載。請再按一次；還是不行就改下載 SVG。',
   dockExpand: '看大圖',
   dockFormats: '其他下載格式',
   dockSep: '，',

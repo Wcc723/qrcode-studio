@@ -55,14 +55,19 @@ function onType(type: QrType) {
   payload.value = ''
   initial.value = undefined
 }
-function download(ext: 'png' | 'svg' | 'jpeg') { previewRef.value?.download(ext) }
 
-// 複製的結果一定要讓人看到：成功時按鈕暫時改成「已複製」，失敗時說明改用下載 PNG。
+// 複製的結果一定要讓人看到：成功時按鈕暫時改成「已複製」，失敗時說明改用下載 PNG。圖畫不出來、沒有下載時也一樣要說。
 // 內容或外觀一改就清掉，「已複製」才不會掛在新內容旁邊；比較晚回來的舊結果也丟掉。
 const copyStatus = ref<CopyStatus>('idle')
 let copySeq = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 function resetCopy() { copySeq++; clearTimeout(copyTimer); copyStatus.value = 'idle' }
+async function download(ext: 'png' | 'svg' | 'jpeg') {
+  resetCopy()
+  const seq = copySeq
+  const saved = await previewRef.value?.download(ext)
+  if (saved === false && seq === copySeq) copyStatus.value = 'download-failed'
+}
 /**
  * 不能先 await 任何東西：iOS 只在這一下點擊的同步流程裡允許寫入剪貼簿（見 useQrCode 的 copyImage），
  * 按鈕的 click 一路到 clipboard.write 都要是同步呼叫。

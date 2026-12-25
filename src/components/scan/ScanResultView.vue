@@ -53,8 +53,8 @@ const brokenUrl = computed(() => !!single.value?.uri.scheme && WEB_SCHEMES.has(s
 
 /** 放不進表單時說一句為什麼沒有那顆按鈕；括號裡是這種類型常見的原因，不是診斷結果 */
 const keepReasons: Record<Exclude<ParsedScanPayload['kind'], 'text'>, string> = {
-  wifi: '例如 WPA3、要登入帳號的公司 WiFi，或少了密碼',
-  vcard: '例如第二支電話、電話的分類、部門或備註',
+  wifi: '例如加密方式寫的是 WPA2，本站的表單只會寫成 WPA；也可能是 WPA3、要登入帳號的公司 WiFi，或少了密碼',
+  vcard: '例如第二支電話、電話的分類、部門或備註；也可能是姓名連在一起寫成「王小明」，本站會寫成「小明 王」',
   email: '例如多位收件者或副本',
   phone: '例如分機，或 +886 後面多了一個 0',
   sms: '例如多位收件者，或 sms: 開頭的寫法',
