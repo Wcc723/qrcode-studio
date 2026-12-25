@@ -4,6 +4,7 @@ import { qrTypes } from '@/config/qr-types'
 import { site, publisher, FOOTER_SITE } from '@/config/site'
 import { FOOTER_LOCALE, useLocale } from '@/i18n/locale'
 import PocketoolFooter from '@/shared/pocketool-footer/PocketoolFooter.vue'
+import PocketoolHeader from '@/shared/pocketool-header/PocketoolHeader.vue'
 import FootFold from '@/components/FootFold.vue'
 
 const locale = useLocale()
@@ -52,9 +53,11 @@ onBeforeUnmount(() => stopFootQuery?.())
 <template>
   <div class="min-h-screen flex flex-col">
     <!--
-      頁首（2026-11 改版，口袋工具家族的樣子）：站徽、站名，下面一行連回口袋工具；右邊是主選單。
-      1024px 以下主選單改到標題列下方另起一排（可橫向捲動）。
+      最上面一條是口袋工具站群共用的頂列（src/shared/pocketool-header/，同步來的拷貝，不要在這裡改）：字標、所有工具、關於。
+      連回口袋工具只在這一條，下面本站的頁首不再放。內容寬與左右留白的對應在 src/styles/pocketool-header.css。
     -->
+    <PocketoolHeader :site="FOOTER_SITE" :locale="FOOTER_LOCALE[locale]" />
+    <!-- 頁首：左邊站徽與站名，右邊是主選單。1024px 以下主選單改到標題列下方另起一排（可橫向捲動）。 -->
     <header class="bg-white border-b border-line">
       <div class="max-w-screen-lg mx-auto px-4 min-h-17 py-2 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -62,10 +65,7 @@ onBeforeUnmount(() => stopFootQuery?.())
           <RouterLink to="/" tabindex="-1" aria-hidden="true" class="shrink-0 flex">
             <img :src="`${base}logo-64.png`" :srcset="`${base}logo-64.png 2x, ${base}logo-96.png 3x`" width="38" height="38" alt="" class="w-9.5 h-9.5 max-[359px]:w-8 max-[359px]:h-8" data-test="site-logo">
           </RouterLink>
-          <div class="flex flex-col leading-tight min-w-0">
-            <RouterLink to="/" class="inline-flex items-center min-h-6 font-800 text-lg md:text-xl max-[359px]:text-base text-ink whitespace-nowrap" data-test="site-name">{{ site.name }}</RouterLink>
-            <a :href="publisher.url" class="inline-flex items-center min-h-6 self-start text-muted hover:text-link transition-colors whitespace-nowrap" data-test="hub-link">口袋工具</a>
-          </div>
+          <RouterLink to="/" class="inline-flex items-center min-h-11 leading-tight font-800 text-lg md:text-xl max-[359px]:text-base text-ink whitespace-nowrap" data-test="site-name">{{ site.name }}</RouterLink>
         </div>
         <nav aria-label="主選單" class="hidden lg:flex items-center gap-0.5 font-600">
           <RouterLink v-for="n in nav" :key="n.to" :to="n.to" exact-active-class="!bg-brand-50 !text-link-700"

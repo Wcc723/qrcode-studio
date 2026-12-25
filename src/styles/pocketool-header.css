@@ -1,0 +1,9 @@
+/*
+ * 口袋工具站群共用頂列（src/shared/pocketool-header/PocketoolHeader.vue，同步來的拷貝，不要改那邊）的寬度。
+ * 顏色用元件的預設值，各站一樣；這裡只讓左右緣跟本站頁首對齊（max-w-screen-lg、px-4）。
+ */
+[data-pocketool-header] {
+  --pth-max-width: 1024px;
+  --pth-gutter: 16px;
+  --pth-gutter-wide: 16px;
+}

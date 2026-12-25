@@ -137,6 +137,13 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - **首頁的常見問題**收了原本 `/faq/` 裡的幾題操作說明；類型頁的通用問題指到首頁，不再另開常見問題頁。
 - `seo:audit` 驗：`REMOVED_PATHS` 每一條都沒有預渲染、sitemap 的網址集合、每一頁的站內連結與圖片在 dist 裡都找得到檔案、沒有連到 `/en/`。
 
+## 頂列（站群共用）
+
+- 每一頁最上面、本站 `<header>` 之前是口袋工具站群共用的 `src/shared/pocketool-header/`（字標、所有工具、關於），跟共用頁尾一樣從正本同步，**不要在這裡改**。
+  `DefaultLayout.vue` 傳的 `site`、`locale` 跟頁尾同一份；顏色用元件預設，`src/styles/pocketool-header.css` 只設內容寬與左右留白。
+- 連回口袋工具只在頂列與共用頁尾，本站頁首不再放。它不固定在畫面上，高 45px，列印時自己消失。
+- `seo:audit` 對每一個 HTML（含 404）跑同步來的 `pocketoolHeaderProblems`；`src/pocketool-header.test.ts` 驗 SSR 輸出。
+
 ## 頁尾（站群共用）
 
 - 頁尾是口袋工具站群共用的 `src/shared/pocketool-footer/`（互連列、字標與網站資訊、版權句、最後一行的經營者署名；本站不傳 `languages`，沒有語系列），

@@ -25,7 +25,7 @@ export const LANG_TAG: Record<Locale, string> = { 'zh-TW': 'zh-Hant-TW', en: 'en
 /** og:locale */
 export const OG_LOCALE: Record<Locale, string> = { 'zh-TW': 'zh_TW', en: 'en_US' }
 
-/** 口袋工具站群共用頁尾的語系：互連列與網站資訊的字、連到各站哪一個語言的版本都跟著它 */
+/** 口袋工具站群共用頂列與共用頁尾的語系：字、連到各站哪一個語言的版本都跟著它 */
 export const FOOTER_LOCALE: Record<Locale, PocketoolFooterLocale> = { 'zh-TW': 'zh-Hant', en: 'en' }
 
 /** 路由 meta 裡的語系；沒寫就是繁中 */

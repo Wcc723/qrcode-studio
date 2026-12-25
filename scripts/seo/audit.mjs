@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { CARDS, BARCODE_EAN13 } from '../brand/cards.mjs'
 import { pocketoolFooterProblems } from '../../src/shared/pocketool-footer/pocketool-footer.audit.mjs'
+import { pocketoolHeaderProblems } from '../../src/shared/pocketool-header/pocketool-header.audit.mjs'
 
 const argv = process.argv.slice(2)
 const distDir = (() => {
@@ -823,8 +824,9 @@ for (const f of htmlFiles) {
   }
 }
 
-// 頁尾：口袋工具站群共用頁尾（src/shared/pocketool-footer/，同步來的拷貝），最後一行是經營者署名。
+// 頂列與頁尾：口袋工具站群共用（src/shared/pocketool-header/、src/shared/pocketool-footer/，同步來的拷貝），頁尾最後一行是經營者署名。
 // 逐頁驗（含 404.html），再加上資產根的 404.html（scripts/gen-sitemap.mjs 從 404 複製過去，/qrcode-studio-foo 這類網址拿到的是那一份）。
+// - 共用頂列：每一個 HTML 都跑它附的 pocketoolHeaderProblems（剛好一條、在本站頁首與 <main> 之前、字標與所有工具與關於三條連結）
 // - 共用頁尾：每一個有 <footer> 的 HTML 都跑它附的 pocketoolFooterProblems（互連列十站與 aria-current、字標、網站資訊、
 //   版權句、署名在最後），語系照 <html lang>：zh-Hant-TW 是 zh-Hant，其他的值當成問題報。
 //   本站只有繁中，不該有語系列（languages 給空陣列：有 <nav class="ptf__langs"> 就紅）
@@ -861,13 +863,15 @@ function ownerLineProblems(html) {
   const targets = [...htmlFiles.map((f) => [rel(f), f]), ...(existsSync(rootNotFound) ? [['../404.html', rootNotFound]] : [])]
   for (const [name, f] of targets) {
     const html = readFileSync(f, 'utf8')
+    const lang = pick(html, /<html\b[^>]*\slang=["']([^"']+)["']/i)
+    const locale = FOOTER_LOCALES[lang]
+    const header = locale ? pocketoolHeaderProblems(html, { site: FOOTER_SITE, locale }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頂列的語系`]
+    add(`[${name}] 共用頂列照契約（在本站頁首之前，字標、所有工具、關於，語系 ${locale ?? '?'}）`, header.length === 0, header.slice(0, 5).join('；'))
     // 每一頁都套 DefaultLayout，都有頁尾；沒有 <footer> 就是版面掉了
     const hasFooter = /<footer\b/i.test(html)
     const problems = hasFooter ? ownerLineProblems(html) : ['沒有 <footer>']
     add(`[${name}] 頁尾最後一行是經營者署名，連到口袋工具的關於頁`, problems.length === 0, problems.join('；'))
     if (!hasFooter) continue
-    const lang = pick(html, /<html\b[^>]*\slang=["']([^"']+)["']/i)
-    const locale = FOOTER_LOCALES[lang]
     const shared = locale ? pocketoolFooterProblems(html, { site: FOOTER_SITE, locale, languages: [] }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頁尾的語系`]
     add(`[${name}] 共用頁尾照契約（互連列十站、本站 aria-current、網站資訊、沒有語系列、版權句，語系 ${locale ?? '?'}）`, shared.length === 0, shared.slice(0, 5).join('；'))
   }

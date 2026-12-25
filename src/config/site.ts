@@ -34,12 +34,12 @@ export const site = {
   trademark: 'QR Code 是 DENSO WAVE INCORPORATED 在日本及其他國家的註冊商標。',
 }
 
-// 頁尾用的口袋工具站群共用頁尾（src/shared/pocketool-footer/）認得的站名代號：互連列靠它標出「目前這站」。
+// 口袋工具站群共用頂列與共用頁尾（src/shared/）認得的站名代號：頁尾的互連列靠它標出「目前這站」。
 // 跟網址 slug、問題回報的 site 參數同一個字，不跟著產品名改。
 export const FOOTER_SITE = 'qrcode-studio' as const
 
-// 營運者：口袋工具（站群 hub）。Organization JSON-LD、文章的 publisher、頁首與頁尾本站專屬區的
-// 站群連結都從這裡取（頁尾共用部分的連結、版權句與署名在共用頁尾的資料檔）。hub 的頁面網址不帶尾斜線
+// 營運者：口袋工具（站群 hub）。Organization JSON-LD、文章的 publisher、頁尾本站專屬區與麵包屑的
+// 站群連結都從這裡取（共用頂列、共用頁尾的連結、版權句與署名在它們自己的資料檔）。hub 的頁面網址不帶尾斜線
 // （/about、/contact、/privacy），只有工具總覽是 /tools/。
 export const publisher = {
   // 站群共用的 Organization 節點 id：pocketool.app 底下每個站的 JSON-LD 都用這個 @id 指同一個出版者，
