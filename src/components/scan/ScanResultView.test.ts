@@ -113,3 +113,16 @@ describe('http／https 照舊顯示要去哪', () => {
     expect(w.find('[data-test="scan-kind-note"]').exists()).toBe(false)
   })
 })
+
+describe('Code 39 的兩種讀法', () => {
+  it('主要結果是條碼上實際的字，另一種讀法寫在下面', () => {
+    const w = view({ format: 'Code39Std', text: '112/A01' })
+    expect(w.find('[data-test="scan-result-text"]').text()).toBe('112/A01')
+    expect(w.find('[data-test="scan-full-ascii"]').text()).toContain('內容也可能是「112!01」')
+  })
+  it('手機條碼、只有一種讀法的、別的格式都不寫', () => {
+    for (const raw of [{ format: 'Code39Std', text: '/E7E6888' }, { format: 'Code39Std', text: 'ABC-1234' }, { format: 'Code128', text: '112/A01' }, qr('112/A01')]) {
+      expect(view(raw).find('[data-test="scan-full-ascii"]').exists(), raw.text).toBe(false)
+    }
+  })
+})

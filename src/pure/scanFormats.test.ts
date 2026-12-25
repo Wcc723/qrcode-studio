@@ -16,7 +16,7 @@ describe('支援的解碼格式清單', () => {
   })
 
   it('送給 reader 的 formats 與支援清單一一對應', () => {
-    expect(READER_FORMATS).toEqual(['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39', 'ITF14'])
+    expect(READER_FORMATS).toEqual(['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39Std', 'ITF14'])
   })
 })
 

@@ -30,6 +30,12 @@
   解碼結果一律以文字節點渲染，**不得用 `v-html` 或 `innerHTML`**：那是別人做的 QR，
   內容完全不可信。`src/scan-gates.test.ts` 會掃原始碼擋下這些出口。
 
+### Code 39 照條碼上實際的字讀
+
+解碼器的 `Code39` 會連擴充模式（Full ASCII）一起猜，把 $ / + % 加英文字母合成一個字，電子發票的手機條碼 `/E7E6888` 會讀成 `%7E6888`。
+條碼上沒有記號說是哪一種，所以 `READER_FORMATS` 用 `Code39Std`，結果是條碼上實際的字。整串都符合擴充模式的寫法時，
+`src/pure/code39.ts` 算出那種讀法，結果卡在下面另外寫一行，不自己換掉；手機條碼（/ 加 7 碼）不寫。
+
 ### 黃金解碼測試
 
 黃金解碼測試（`src/utils/zxing-reader.test.ts`）用的圖固定在 `test/fixtures/scan/`，

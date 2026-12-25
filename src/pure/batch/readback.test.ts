@@ -61,9 +61,9 @@ async function svgPixels(svg: Uint8Array, density: number): Promise<Pixels> {
   return { data: out, width: info.width, height: info.height, colorSpace: 'srgb' }
 }
 
-async function readOne(pixels: Pixels) {
+async function readOne(pixels: Pixels, options = READER_OPTIONS) {
   const zxing = await loadZXingReader(offlineOverrides)
-  const results = await zxing.readBarcodes(pixels as unknown as ImageData, READER_OPTIONS)
+  const results = await zxing.readBarcodes(pixels as unknown as ImageData, options)
   expect(results, '應該剛好讀到一個碼').toHaveLength(1)
   return { format: toScanFormat(results[0]!.format, results[0]!.text), text: results[0]!.text, bytes: results[0]!.bytes }
 }
@@ -146,6 +146,9 @@ describe('批次產物回讀：每種碼制的 SVG 與 PNG 都讀得回原本的
 })
 
 describe('Code 39 的 $ / + %：合法但讀回來會變', () => {
+  /** 開著擴充模式的掃描器：`Code39` 會連擴充模式一起猜（本站的掃描器用 Code39Std，不猜） */
+  const EXTENDED = { ...READER_OPTIONS, formats: ['Code39' as const] }
+
   // 這幾筆是合法的 Code 39，照樣產生；但掃描器會把 $ / + % 跟下一個字合起來讀（Full ASCII），讀回來的值變了。
   // 批次頁的「檢查結果」因此一律提醒（data-test="batch-code39-shift"），這裡鎖住提醒存在的理由。
   it('Code 39 含 $ / + % 時，讀回來的值跟原本不一樣', async () => {
@@ -155,7 +158,7 @@ describe('Code 39 的 $ / + %：合法但讀回來會變', () => {
     expect(ready.map(r => r.normalized)).toEqual(lines)
     const texts: string[] = []
     for (const r of ready) {
-      const got = await readOne(rasterize(artifactPlan(r.normalized, { symbology: 'code39', ec: 'M', qrSize: 600, barcodeScale: 4 })!))
+      const got = await readOne(rasterize(artifactPlan(r.normalized, { symbology: 'code39', ec: 'M', qrSize: 600, barcodeScale: 4 })!), EXTENDED)
       expect(got.format).toBe('code39')
       texts.push(got.text)
     }

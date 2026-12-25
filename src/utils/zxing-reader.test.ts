@@ -3,6 +3,8 @@
  * 黃金解碼測試：拿真的圖、真的 WASM 走一次 production 的解碼函式。
  * 圖由 scripts/fixtures/gen-scan-fixtures.mjs 以同版 zxing-wasm writer 離線產生。
  */
+import sharp from 'sharp'
+import { barcodeDownloadSvg, encodeBarcode } from '@/pure/encodeBarcode'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -61,7 +63,7 @@ describe('WASM 版本綁定', () => {
 
 describe('reader 選項', () => {
   it('只要求 Issue 指定的 6 種格式', () => {
-    expect(READER_OPTIONS.formats).toEqual(['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39', 'ITF14'])
+    expect(READER_OPTIONS.formats).toEqual(['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39Std', 'ITF14'])
   })
 
   it('允許一次回報多個碼，否則偵測不到「多碼」狀態', () => {
@@ -128,6 +130,33 @@ describe('WebP 必須先由瀏覽器解成像素，不能把 bytes 丟給 WASM',
 
   it('同一張圖的 PNG 版讀得到，證明差別只在容器而不在內容', async () => {
     expect(toScanOutcome(await decodeFixture('qrcode-url.png')).status).toBe('single')
+  })
+})
+
+describe('Code 39 照條碼上實際的字讀', () => {
+  const read = async (value: string) => {
+    const png = await sharp(Buffer.from(barcodeDownloadSvg(encodeBarcode('code39', value))), { density: 200 }).flatten({ background: '#ffffff' }).png().toBuffer()
+    const outcome = toScanOutcome(await decodeImageSource(new Uint8Array(png), offlineOverrides))
+    if (outcome.status !== 'single') throw new Error(`${value}：${outcome.status}`)
+    return outcome.result
+  }
+
+  it('電子發票的手機條碼（/ 加 7 碼）：各種字元都讀得對，不提擴充讀法', async () => {
+    // 固定種子，每次都是同一批
+    let seed = 20261225
+    const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+    const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-.'
+    const values = ['/E7E6888', '/ABCDEFG', '/+A+B+C.', '/-.+-.+-',
+      ...Array.from({ length: 60 }, () => `/${Array.from({ length: 7 }, () => chars[next(chars.length)]).join('')}`)]
+    for (const value of values) expect(await read(value)).toMatchObject({ format: 'code39', text: value, fullAscii: null })
+  }, 60_000)
+
+  it.each([['112/A01', '112!01'], ['TP+G01', 'TPg01'], ['+A+B+C', 'abc']])('%s：先給實際的字，另一種讀法 %s 放旁邊', async (value, fullAscii) => {
+    expect(await read(value)).toMatchObject({ format: 'code39', text: value, fullAscii })
+  })
+
+  it.each(['ABC-1234', '1/2', 'NT$500', '50%'])('%s 只有一種讀法', async (value) => {
+    expect(await read(value)).toMatchObject({ text: value, fullAscii: null })
   })
 })
 

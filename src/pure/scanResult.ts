@@ -8,6 +8,7 @@
  * 呼叫端在型別上就拿不到任何單一結果可用。
  */
 import { toScanFormat, scanFormatLabel, isLinearScanFormat, type ScanFormat } from './scanFormats'
+import { code39FullAscii } from './code39'
 import { parseScanPayload, classifyUri, type ParsedScanPayload, type UriInfo } from './parseScanPayload'
 
 /** 只取我們真正會用到的欄位，不綁 zxing-wasm 的型別，這一層才留得住純函式性質。 */
@@ -18,6 +19,8 @@ export interface ScanResult {
   formatLabel: string
   text: string
   isLinear: boolean
+  /** Code 39 用擴充模式讀的話是什麼（見 code39.ts）；其他格式、或只有一種讀法時是 null */
+  fullAscii: string | null
   /** 只有 QR Code 才做結構化解析；一維碼的內容就是一串編號，硬解只會誤導。 */
   parsed: ParsedScanPayload | null
   uri: UriInfo
@@ -70,6 +73,7 @@ export function toScanOutcome(rawResults: readonly RawBarcode[]): ScanOutcome {
       formatLabel: scanFormatLabel(format),
       text: raw.text,
       isLinear: isLinearScanFormat(format),
+      fullAscii: format === 'code39' ? code39FullAscii(raw.text) : null,
       parsed: format === 'qrcode' ? parseScanPayload(raw.text) : null,
       uri: classifyUri(raw.text),
     },
