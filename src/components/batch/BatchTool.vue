@@ -28,7 +28,7 @@ const {
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
   templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
-  askColumn, firstItems, rowCount, keepFirstRow, contentReview,
+  askColumn, usedColumn, reused, firstItems, rowCount, keepFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -362,6 +362,9 @@ async function startDownload() {
         <p v-if="rowCount" class="text-sm text-ink font-600 mt-1 break-words" data-test="batch-count">
           {{ countText }}
         </p>
+        <p v-if="usedColumn" class="text-sm text-ink mt-1 break-words" :class="reused ? 'font-700' : 'font-600'" data-test="batch-used-column">
+          <span v-if="reused" class="i-lucide-info mr-1" aria-hidden="true" />{{ usedColumn }}
+        </p>
         <p v-if="rowCount?.headerUnsure && rowCount.header" class="text-sm text-ink font-700 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
           <span class="break-words min-w-0"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.headerUnsure(rowCount.header.line, rowCount.header.text) }}</span>
           <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepFirstRow">{{ t.check.keepFirstRow }}</button>
@@ -424,16 +427,17 @@ async function startDownload() {
     <hr class="border-t border-dashed border-line my-6" />
 
     <!-- ④ 預覽與下載（ZIP），或印成標籤紙 -->
-    <LabelPrint v-if="output === 'label'" :labels="labels" :line-unit="lineUnit" />
+    <LabelPrint v-if="output === 'label'" :labels="labels" :line-unit="lineUnit" :used-column="usedColumn" />
     <section v-else :aria-labelledby="id('dl-title')">
       <p :id="id('dl-title')" class="zone-label"><span class="icon-badge-sm bg-pop-mint"><span class="i-lucide-download" aria-hidden="true" /></span>{{ t.download.title }}</p>
       <BatchPreviewGrid v-if="previewTiles.length" :tiles="previewTiles" :total="ready.length" :wide="isBarcode" />
       <p v-else class="text-sm text-muted font-600">{{ t.download.previewEmpty(PREVIEW_COUNT) }}</p>
 
-      <div class="mt-4 flex flex-wrap items-center gap-3">
+      <p v-if="usedColumn" :id="id('dl-column')" class="text-sm text-ink font-700 mt-4 break-words" data-test="batch-download-column">{{ usedColumn }}</p>
+      <div class="mt-3 flex flex-wrap items-center gap-3">
         <button
           ref="downloadBtn" type="button" data-test="batch-download" class="btn-primary"
-          :disabled="!!blocker || busy" :aria-describedby="id('dl-status')" @click="startDownload">
+          :disabled="!!blocker || busy" :aria-describedby="usedColumn ? `${id('dl-column')} ${id('dl-status')}` : id('dl-status')" @click="startDownload">
           <span class="i-lucide-download" aria-hidden="true" />{{ downloadLabel }}
         </button>
         <button v-if="busy" ref="cancelBtn" type="button" data-test="batch-cancel" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-pink transition" @click="cancel">

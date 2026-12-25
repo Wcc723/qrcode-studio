@@ -91,7 +91,7 @@ describe('選哪一欄做成碼', () => {
     expect(firsts(w)).toEqual([['門市一.png', 'https://example.com/c'], ['門市二.png', 'https://example.com/d']])
   })
 
-  it('使用者選過的欄：改幾個字、貼欄名一樣的另一份都照他選的；欄名不一樣就重新判斷', async () => {
+  it('使用者選過的欄：改幾個字、貼同一種的另一份都照他選的，換了一份就寫出來', async () => {
     const w = mount(BatchTool, opts)
     await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002')
     await $(w, 'batch-content-col').setValue('0')
@@ -99,13 +99,84 @@ describe('選哪一欄做成碼', () => {
     expect($(w, 'batch-words').text()).toContain('看起來是名稱（例如「筆電」）')
     await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0009')
     expect(value(w, 'batch-content-col')).toBe('0')
+    expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「名稱」）做成碼：筆電、投影機')
     // 先清空再貼同一種表，也照舊
     await paste(w, '')
     await paste(w, '名稱\t財產編號\n冷氣\tAC-1001\n電風扇\tAC-1002\n除濕機\tAC-1003')
     expect(value(w, 'batch-content-col')).toBe('0')
+    const again = '照你上次選的第 1 欄（A 欄「名稱」）做成碼：冷氣、電風扇、除濕機'
+    expect($(w, 'batch-used-column').text()).toBe(again)
+    expect($(w, 'batch-download-column').text()).toBe(again)
+    // 欄名不一樣，但欄數一樣、同一個位置還是名稱：照他選的，寫出來，也提醒看起來是名稱
     await paste(w, '品名\t貨號\n綠茶\tG-01\n紅茶\tG-02')
-    expect(value(w, 'batch-content-col')).toBe('1')
-    expect($(w, 'batch-words').exists()).toBe(false)
+    expect($(w, 'batch-used-column').text()).toContain('照你上次選的第 1 欄（A 欄「品名」）')
+    expect($(w, 'batch-words').exists()).toBe(true)
+    // 自己再改就不寫「上次」；欄數不一樣就重新判斷
+    await $(w, 'batch-content-col').setValue('1')
+    await flushPromises()
+    expect($(w, 'batch-used-column').text()).toBe('用第 2 欄（B 欄「貨號」）做成碼：G-01、G-02')
+    await paste(w, '貨號\t品名\t價格\nT-01\t奶茶\t50\nT-02\t果汁\t60')
+    expect($(w, 'batch-used-column').text()).toContain('照你上次選的第 1 欄（A 欄「貨號」）')
+    await paste(w, '票號\t姓名\nC20260001\t王小明\nC20260002\t李小華')
+    expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「票號」）做成碼：C20260001、C20260002')
+  })
+
+  it('沒有欄名的學號旁邊有座位：請使用者選；選了之後貼下一班，照他選的', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '1130101\t王小明\tA1\n1130102\t李小華\tA2\n1130103\t陳大文\tA3')
+    expect($(w, 'batch-ask-column').text()).toContain('這幾欄都有可能是要做成碼的內容：A 欄（例：1130101）、C 欄（例：A1）')
+    expect(($(w, 'batch-download').element as HTMLButtonElement).disabled).toBe(true)
+    expect($(w, 'batch-used-column').exists()).toBe(false)
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    await paste(w, '1130201\t張家豪\tB1\n1130202\t林美玲\tB2\n1130203\t吳雅婷\tB3\n1130204\t周志明\tB4')
+    expect($(w, 'batch-ask-column').exists()).toBe(false)
+    expect($(w, 'batch-download-column').text()).toBe('照你上次選的第 1 欄（A 欄）做成碼：1130201、1130202、1130203…')
+    // 名單自己選了姓名；下一份多了網址欄：不是同一種清單，重新判斷
+    await paste(w, '學號\t姓名\n1130101\t王小明\n1130102\t李小華')
+    await $(w, 'batch-content-col').setValue('1')
+    await flushPromises()
+    await paste(w, '報名網址\t名稱\nhttps://example.com/a\t插花\nhttps://example.com/b\t烘焙')
+    expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「報名網址」）做成碼：https://example.com/a、https://example.com/b')
+    // 欄名一樣、其中一欄從編號變成網址：也重新判斷
+    await paste(w, '編號\t姓名\n1130101\t王小明\n1130102\t李小華')
+    await $(w, 'batch-content-col').setValue('1')
+    await flushPromises()
+    await paste(w, '編號\t姓名\nhttps://example.com/a\t陳大文\nhttps://example.com/b\t林美玲')
+    expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「編號」）做成碼：https://example.com/a、https://example.com/b')
+    // 只有一欄變成網址、其他字都一樣，清空再貼也一樣：重新判斷
+    for (const clear of [false, true]) {
+      await paste(w, '編號\t姓名\nA1\t王小明\nA2\t李小華')
+      await $(w, 'batch-content-col').setValue('1')
+      await flushPromises()
+      if (clear) await paste(w, '')
+      await paste(w, '編號\t姓名\nhttps://a.tw/1\t王小明\nhttps://a.tw/2\t李小華')
+      expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「編號」）做成碼：https://a.tw/1、https://a.tw/2')
+    }
+    // 在框裡改網址，改到一半暫時不像網址，再復原：選過的欄都不動
+    await paste(w, '編號\t網址\nA01\thttps://a.tw/1')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    for (const url of ['https:/a.tw/1', '', '請洽服務台取得報名網址', 'https://a.tw/1']) {
+      await paste(w, `編號\t網址\nA01\t${url}`)
+      expect($(w, 'batch-used-column').text(), url).toBe('用第 1 欄（A 欄「編號」）做成碼：A01')
+    }
+    await paste(w, '編號\t姓名\nhttps://a.tw/1\t王小明\nhttps://a.tw/2\t李小華')
+    // 上一份有網址、這一份是名單：重新判斷
+    await $(w, 'batch-content-col').setValue('1')
+    await flushPromises()
+    await paste(w, '學號\t姓名\n1130101\t王小明\n1130102\t李小華')
+    expect($(w, 'batch-used-column').text()).toBe('用第 1 欄（A 欄「學號」）做成碼：1130101、1130102')
+    // 清空再貼幾乎一樣的一份：照上次選的，也要寫出來
+    await paste(w, '101\tA1\n102\tA2\n103\tA3')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    await paste(w, '')
+    await paste(w, '101\tA1\n102\tA2\n103\tA4')
+    expect($(w, 'batch-used-column').text()).toBe('照你上次選的第 1 欄（A 欄）做成碼：101、102、103')
+    // 同一個位置變成名稱：也重新判斷
+    await paste(w, '活動一\t上午\thttps://example.com/1\n活動二\t下午\thttps://example.com/2')
+    expect($(w, 'batch-used-column').text()).toBe('用第 3 欄（C 欄）做成碼：https://example.com/1、https://example.com/2')
   })
 
   it('自己勾過「第一列是欄名」，再貼一份沒有欄名的清單：勾重新判斷，第一筆不會少', async () => {
@@ -140,7 +211,7 @@ describe('選哪一欄做成碼', () => {
     expect(content()).toBe('1')
   })
 
-  it('第一列只差兩個字，但換成資料或換了欄名：重新判斷', async () => {
+  it('第一列只差兩個字，但換成資料：重新判斷；選過的欄名還在就照他選的', async () => {
     const w = mount(BatchTool, opts)
     await paste(w, '通路\tA01\n網路\tA02\n電話\tA03')
     await $(w, 'batch-has-header').setValue(true)
@@ -152,7 +223,7 @@ describe('選哪一欄做成碼', () => {
     await $(w, 'batch-content-col').setValue('0')
     await flushPromises()
     await paste(w, '盤點表\t\n編號\t網址\nA01\thttps://a.tw/1\nA02\thttps://a.tw/2')
-    expect(($(w, 'batch-content-col').element as HTMLSelectElement).value).toBe('1')
+    expect($(w, 'batch-used-column').text()).toBe('照你上次選的第 1 欄（A 欄「編號」）做成碼：A01、A02')
   })
 
   it('清到只剩換行再貼欄名一樣的：照他選的', async () => {
