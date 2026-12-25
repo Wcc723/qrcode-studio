@@ -232,7 +232,8 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 - 程式裡要送自訂事件時，先確認 `window.gtag` 存在；非正式主機上它是 `undefined`
 - **GA 會自己記外連點擊（含中鍵）與檔案下載**，不用我們寫程式。用使用者的內容做成的連結一律標 `data-private-link`
   （`src/utils/private-links.ts` 讓統計程式收不到那一下，瀏覽器照常打開），連結上不要掛 `@click`，也不要改用 `window.open`。
-  單元測試在 build 前都會跑；動到掃描結果、下載或 GA 設定時，build 後另跑 `node tests/e2e/private-content-page.mjs`（用真的 gtag.js，統計的請求在本機攔下）
+  單元測試在 build 前都會跑；動到掃描結果、下載或 GA 設定時，build 後另跑 `node tests/e2e/private-content-page.mjs`（用真的 gtag.js，統計的請求在本機攔下）；
+  動到輸入欄位、index.html 或 main.ts 時另跑 `node tests/e2e/early-input-page.mjs`（程式接手前打的字要留著，瀏覽器填回來的舊內容要清掉）
 - 瀏覽器驗收（本機或正式站）一律用 `page.route` 擋掉 GA 與廣告請求，要驗 GA 行為就攔截後回 204
 
 ## robots.txt 與 ads.txt 由 hub 提供
