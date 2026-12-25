@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseClipboardTable } from './table'
 import {
-  cellKind, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, headerRole, isSmallEdit, reviewContent,
+  cellKind, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, headerRole, reviewContent,
 } from './columns'
 import tables from '../../../test/fixtures/batch/tables.json'
 import idTables from '../../../test/fixtures/batch/id-columns.json'
@@ -252,17 +252,7 @@ describe('分不出來就不選', () => {
   })
 })
 
-describe('換了一份資料，還是只改了幾個字', () => {
-  const list = '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002'
-  it('改一個字、補一列、刪一列都是同一份', () => {
-    expect(isSmallEdit(list, list.replace('筆電', '筆記型電腦'))).toBe(true)
-    expect(isSmallEdit(list, `${list}\n螢幕\tTP-0003`)).toBe(true)
-    expect(isSmallEdit(list, '名稱\t財產編號\n投影機\tTP-0002')).toBe(true)
-  })
-  it('整份換掉不是', () => {
-    expect(isSmallEdit('官網\thttps://example.com/a\n粉專\thttps://example.com/b', 'https://example.com/c\t門市一\nhttps://example.com/d\t門市二')).toBe(false)
-    expect(isSmallEdit('', list)).toBe(false)
-  })
+describe('第一列有沒有變', () => {
   it('第一列的比對不管多餘的空白與結尾的空欄', () => {
     expect(rowKey([' 名稱 ', '財產編號', ''])).toBe(rowKey(['名稱', '財產編號']))
   })
