@@ -93,6 +93,27 @@ describe('程式接手之前就動過的欄位', () => {
     await p.take()
     expect([list.selectionStart, list.selectionEnd]).toEqual([1, 1])
   })
+  it('一組單選改過主意：只算最後選的那一個', async () => {
+    document.body.innerHTML = '<div id="app"><input type="radio" name="k" value="a"><input type="radio" name="k" value="b"></div>'
+    const [a, b] = Array.from(document.querySelectorAll('input'))
+    const heard: string[] = []
+    document.querySelector('#app')!.addEventListener('change', (e) => { heard.push((e.target as HTMLInputElement).value) })
+    b!.checked = true
+    a!.checked = true
+    window.__earlyFields = new Set([b!, a!])
+    await holdEarlyInput(document.querySelector('#app'))()
+    expect([heard, a!.checked]).toEqual([['a'], true])
+  })
+  it('照使用者動的先後放回去，不照畫面上的順序', async () => {
+    const p = page()
+    const heard: string[] = []
+    document.querySelector('#app')!.addEventListener('change', (e) => { heard.push((e.target as HTMLElement).id) })
+    p.touch('width', '600')
+    p.touch('size', '600')
+    p.touch('list', 'A01')
+    await p.take()
+    expect(heard).toEqual(['width', 'size', 'list'])
+  })
   it('前一欄讓後一欄收起來：不對收起來的那一欄送事件', async () => {
     document.body.innerHTML = '<div id="app"><input id="a"><input id="b"></div>'
     const [a, b] = Array.from(document.querySelectorAll('input'))
