@@ -27,7 +27,8 @@ const {
   mode, lineUnit, pasteText, linesText, seq, hasHeader, contentCol, nameCol, linesName, seqName,
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
-  templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, code39ShiftCount, fileNames, blocker,
+  templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
+  askColumn, firstItems, rowCount, keepFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -68,6 +69,21 @@ const ecLabel = t.ecLabel
 const qrSizes = [300, 600, 1000, 1500]
 
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n)}…` : s)
+/** 太長時省略中間：網址常常只有最後幾個字不一樣，要看得到結尾 */
+const clipMiddle = (s: string) => (s.length > 160 ? `${s.slice(0, 90)}…${s.slice(-60)}` : s)
+
+const countText = computed(() => {
+  const c = rowCount.value
+  if (!c) return ''
+  const why = [
+    c.titles ? t.check.countTitle(c.titles) : '',
+    c.header ? t.check.countHeader(c.header.line, c.header.text) : '',
+    c.blank ? t.check.countBlank(c.blank, lineUnit.value) : '',
+    c.failed ? t.check.countFailed(c.failed, lineUnit.value) : '',
+  ].filter(Boolean)
+  const head = t.check.count(c.total, c.made, lineUnit.value, c.waiting)
+  return `${head}${why.length ? `${t.check.issueSep}${why.join(t.check.countSep)}` : ''}${t.check.countEnd}`
+})
 
 
 const isBarcode = computed(() => symbology.value !== 'qr')
@@ -145,7 +161,9 @@ async function startDownload() {
             </label>
             <div class="min-w-0">
               <label :for="id('content-col')" class="text-sm font-700 text-ink">{{ t.input.contentCol }}</label>
-              <select :id="id('content-col')" v-model.number="contentCol" data-test="batch-content-col" class="input-base mt-1">
+              <select :id="id('content-col')" v-model.number="contentCol" data-test="batch-content-col" class="input-base mt-1"
+                :aria-invalid="!!askColumn" :aria-describedby="askColumn ? id('content-ask') : undefined">
+                <option v-if="contentCol < 0" :value="-1" disabled>{{ t.input.contentColAsk }}</option>
                 <option v-for="c in columns" :key="c.index" :value="c.index">{{ c.label }}</option>
               </select>
             </div>
@@ -156,6 +174,10 @@ async function startDownload() {
                 <option v-for="c in columns" :key="c.index" :value="c.index">{{ c.label }}</option>
               </select>
             </div>
+            <!-- 分不出來就請使用者選，不默默用第一欄 -->
+            <p v-if="askColumn" :id="id('content-ask')" class="sm:col-span-2 text-sm text-rose-600 font-700 break-words" data-test="batch-ask-column">
+              <span class="i-lucide-circle-alert mr-1" aria-hidden="true" />{{ askColumn }}
+            </p>
           </div>
         </div>
 
@@ -330,22 +352,43 @@ async function startDownload() {
     <!-- ③ 檢查結果 -->
     <section :aria-labelledby="id('check-title')" data-test="batch-check">
       <p :id="id('check-title')" class="zone-label"><span class="icon-badge-sm bg-pop-pink"><span class="i-lucide-list-checks" aria-hidden="true" /></span>{{ t.check.title }}</p>
-      <p v-if="!checked.length" class="text-sm text-muted font-600">{{ t.check.empty }}</p>
+      <p v-if="askColumn" class="text-sm text-ink font-700">{{ askColumn }}</p>
+      <p v-else-if="!checked.length" class="text-sm text-muted font-600">{{ t.check.empty }}</p>
       <template v-else>
         <p class="text-sm font-700 text-ink" data-test="batch-summary">
           {{ t.check.total(checked.length, lineUnit) }}<span class="text-emerald-700">{{ t.check.ready(ready.length) }}</span><template v-if="failed.length">{{ t.check.sep }}<span class="text-rose-600">{{ t.check.failed(failed.length, lineUnit) }}</span></template><template v-if="duplicates.length">{{ t.check.sep }}{{ t.check.duplicates(duplicates.length) }}</template>
         </p>
+        <!-- 貼了幾列、會做幾張：第一列被當成欄名、空白列、有問題的列，少做的都要說得出來 -->
+        <p v-if="rowCount" class="text-sm text-ink font-600 mt-1 break-words" data-test="batch-count">
+          {{ countText }}
+        </p>
+        <p v-if="rowCount?.headerUnsure && rowCount.header" class="text-sm text-ink font-700 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
+          <span class="break-words min-w-0"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.headerUnsure(rowCount.header.line, rowCount.header.text) }}</span>
+          <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepFirstRow">{{ t.check.keepFirstRow }}</button>
+        </p>
+
+        <!-- 前 3 筆直接列出「檔名 → 碼的內容」：選錯欄時檔名看起來是對的，要看內容才知道 -->
+        <div v-if="firstItems.length" class="mt-3" data-test="batch-first">
+          <p class="text-sm font-700 text-ink">{{ output === 'zip' ? t.check.firstItems(firstItems.length) : t.check.firstItemsLabel(firstItems.length) }}</p>
+          <ol class="list-none p-0 m-0 mt-1 rounded-xl border border-line bg-white divide-y divide-line">
+            <li v-for="item in firstItems" :key="item.key" class="px-3 py-2 text-sm flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2" data-test="batch-first-item">
+              <span class="text-muted font-600 break-all sm:w-2/5 shrink-0">{{ output === 'zip' ? item.name : t.check.issueLine(item.line, lineUnit) }}</span>
+              <span class="min-w-0 text-ink font-700 break-all"><span class="i-lucide-arrow-right mr-1 text-muted" aria-hidden="true" /><span class="sr-only">{{ t.check.firstContent }}</span><span class="font-mono" data-test="batch-first-content">{{ clipMiddle(item.content) }}</span></span>
+            </li>
+          </ol>
+        </div>
+        <p v-if="contentReview" class="text-sm text-ink font-700 mt-2 break-words" :data-test="`batch-${contentReview.level}`">
+          <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ contentReview.level === 'words'
+            ? t.check.words(contentReview.sample)
+            : t.check.mixed(contentReview.main, contentReview.lines.slice(0, 8), Math.max(0, contentReview.lines.length - 8), lineUnit) }}
+        </p>
+
         <p v-if="appendedCount" class="text-sm text-ink font-600 mt-1" data-test="batch-appended">
           <span class="i-lucide-circle-check mr-1 text-emerald-700" aria-hidden="true" />{{ t.check.appended(appendedCount, gtinDataLen) }}
         </p>
         <p v-if="hasStoreCodes" class="text-sm text-ink font-600 mt-1" data-test="batch-store-code">
           <span class="i-lucide-info mr-1" aria-hidden="true" />{{ t.check.storeCode }}
         </p>
-        <!-- 合法的 Code 39，照樣產生；但讀回來可能變成別的字，整批印出去之前一定要知道 -->
-        <p v-if="code39ShiftCount" class="text-sm text-ink font-600 mt-1" data-test="batch-code39-shift">
-          <span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.code39Shift(code39ShiftCount) }}
-        </p>
-
         <div v-if="failed.length" class="mt-3">
           <ul class="list-none p-0 m-0 space-y-1 max-h-64 overflow-y-auto rounded-xl border-2 border-rose-300 bg-rose-50 p-3" data-test="batch-issues">
             <li v-for="r in shownIssues" :key="r.index" class="text-sm text-rose-700 font-600 break-all">

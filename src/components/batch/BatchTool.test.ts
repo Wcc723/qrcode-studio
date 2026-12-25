@@ -62,6 +62,169 @@ describe('從 Excel 貼上', () => {
   })
 })
 
+describe('選哪一欄做成碼', () => {
+  const value = (w: VueWrapper, t: string) => ($(w, t).element as HTMLSelectElement).value
+  const firsts = (w: VueWrapper) => w.findAll('[data-test="batch-first-item"]').map(li => [
+    li.element.children[0]!.textContent!.trim(), li.find('[data-test="batch-first-content"]').text(),
+  ])
+
+  it('編號不在第一欄也選得到；前 3 筆列出檔名與掃出來的內容', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002\n螢幕\tTP-0003\n印表機\tTP-0004')
+    expect(value(w, 'batch-content-col')).toBe('1')
+    expect(firsts(w)).toEqual([['TP-0001.png', 'TP-0001'], ['TP-0002.png', 'TP-0002'], ['TP-0003.png', 'TP-0003']])
+    expect($(w, 'batch-count').text()).toBe('貼了 5 列，會做 4 張：第 1 列「名稱、財產編號」是欄名。')
+    expect($(w, 'batch-words').exists()).toBe(false)
+  })
+
+  it('「活動內容」是說明，真的是網址的那一欄優先', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '活動名稱\t活動內容\t報名網址\n插花\t認識花材\thttps://example.com/e/1\n烘焙\t做餅乾\thttps://example.com/e/2')
+    expect(firsts(w)).toEqual([['插花.png', 'https://example.com/e/1'], ['烘焙.png', 'https://example.com/e/2']])
+  })
+
+  it('同一頁貼第二份、欄數一樣、欄的順序相反：重新判斷，不沿用上一份的欄', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '官網\thttps://example.com/a\n粉專\thttps://example.com/b')
+    expect(value(w, 'batch-content-col')).toBe('1')
+    await paste(w, 'https://example.com/c\t門市一\nhttps://example.com/d\t門市二')
+    expect(firsts(w)).toEqual([['門市一.png', 'https://example.com/c'], ['門市二.png', 'https://example.com/d']])
+  })
+
+  it('使用者選過的欄：改幾個字、貼欄名一樣的另一份都照他選的；欄名不一樣就重新判斷', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    expect($(w, 'batch-words').text()).toContain('看起來是名稱（例如「筆電」）')
+    await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0009')
+    expect(value(w, 'batch-content-col')).toBe('0')
+    // 先清空再貼同一種表，也照舊
+    await paste(w, '')
+    await paste(w, '名稱\t財產編號\n冷氣\tAC-1001\n電風扇\tAC-1002\n除濕機\tAC-1003')
+    expect(value(w, 'batch-content-col')).toBe('0')
+    await paste(w, '品名\t貨號\n綠茶\tG-01\n紅茶\tG-02')
+    expect(value(w, 'batch-content-col')).toBe('1')
+    expect($(w, 'batch-words').exists()).toBe(false)
+  })
+
+  it('自己勾過「第一列是欄名」，再貼一份沒有欄名的清單：勾重新判斷，第一筆不會少', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '窗口\tKX-01\n門口\tKX-02\n後門\tKX-03')
+    await $(w, 'batch-has-header').setValue(true)
+    await flushPromises()
+    expect($(w, 'batch-summary').text()).toContain('2 筆可以產生')
+    await paste(w, '王小明\tS1120001\n李小華\tS1120002\n陳大文\tS1120003')
+    expect(($(w, 'batch-has-header').element as HTMLInputElement).checked).toBe(false)
+    expect($(w, 'batch-summary').text()).toContain('3 筆可以產生')
+  })
+
+  it('整份換掉但後面幾筆一樣：自己勾過的「第一列是欄名」不會吃掉第一個網址', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, 'X\nhttps://a.tw/1\nhttps://a.tw/2')
+    await $(w, 'batch-has-header').setValue(false)
+    await $(w, 'batch-has-header').setValue(true)
+    await paste(w, 'https://a.tw/0\nhttps://a.tw/1\nhttps://a.tw/2')
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+  })
+
+  it('大標題一樣、欄名不一樣就重新判斷；欄名一樣、大標題不一樣照他選的', async () => {
+    const w = mount(BatchTool, opts)
+    const content = () => ($(w, 'batch-content-col').element as HTMLSelectElement).value
+    await paste(w, '清冊\t\n名稱\t編號\n筆電\tA01\n螢幕\tA02')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    await paste(w, '盤點表\t\n名稱\t編號\n會議桌\tB07\n辦公椅\tB08')
+    expect(content()).toBe('0')
+    await paste(w, '盤點表\t\n編號\t網址\nC01\thttps://b.tw/3\nC02\thttps://b.tw/4')
+    expect(content()).toBe('1')
+  })
+
+  it('第一列只差兩個字，但換成資料或換了欄名：重新判斷', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '通路\tA01\n網路\tA02\n電話\tA03')
+    await $(w, 'batch-has-header').setValue(true)
+    await flushPromises()
+    await paste(w, '門市\tA01\n網路\tA02\n電話\tA03')
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+
+    await paste(w, '盤點表\t\n編號\t名稱\nA01\thttps://a.tw/1\nA02\thttps://a.tw/2')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    await paste(w, '盤點表\t\n編號\t網址\nA01\thttps://a.tw/1\nA02\thttps://a.tw/2')
+    expect(($(w, 'batch-content-col').element as HTMLSelectElement).value).toBe('1')
+  })
+
+  it('清到只剩換行再貼欄名一樣的：照他選的', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '編號\t網址\nA01\thttps://a.tw/1\nA02\thttps://a.tw/2')
+    await $(w, 'batch-content-col').setValue('0')
+    await flushPromises()
+    await paste(w, '\n')
+    await paste(w, '編號\t網址\nB01\thttps://b.tw/3\nB02\thttps://b.tw/4')
+    expect(($(w, 'batch-content-col').element as HTMLSelectElement).value).toBe('0')
+  })
+
+  it('有問題的列還沒處理：寫「目前可以做」，改成略過才寫「會做」', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '編號\t網址\nA01\thttps://a.tw/1\nA02\t ')
+    expect($(w, 'batch-count').text()).toContain('貼了 3 列，目前可以做 1 張')
+    await $(w, 'batch-on-error-skip').setValue(true)
+    await flushPromises()
+    expect($(w, 'batch-count').text()).toContain('貼了 3 列，會做 1 張')
+  })
+
+  it('分不出來就請使用者選：列出有可能的欄、不能下載；選了就能做', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '店名\t官網\t粉專\n中山店\thttps://a.example/1\thttps://b.example/1\n信義店\thttps://a.example/2\thttps://b.example/2')
+    expect(value(w, 'batch-content-col')).toBe('-1')
+    expect($(w, 'batch-ask-column').text()).toContain('B 欄：官網、C 欄：粉專')
+    expect($(w, 'batch-blocker').text()).toContain('請在「內容欄」選一欄')
+    expect($(w, 'batch-download').attributes('disabled')).toBeDefined()
+    expect(w.findAll('[data-test="batch-preview-name"]')).toHaveLength(0)
+    await $(w, 'batch-content-col').setValue('2')
+    await flushPromises()
+    expect($(w, 'batch-ask-column').exists()).toBe(false)
+    expect(firsts(w)).toEqual([['中山店.png', 'https://b.example/1'], ['信義店.png', 'https://b.example/2']])
+    expect($(w, 'batch-download').attributes('disabled')).toBeUndefined()
+  })
+
+  it('第一列有網址就是資料，一張都不少；欄名不確定時寫出來，按一下就補上', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, `吧台\thttps://example.com/t/bar\n${Array.from({ length: 12 }, (_, i) => `${i + 1}\thttps://example.com/t/${i + 1}`).join('\n')}`)
+    expect($(w, 'batch-count').text()).toBe('貼了 13 列，會做 13 張。')
+    await paste(w, '外帶\nA1\nA2\nA3')
+    expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 3 張：第 1 列「外帶」是欄名。')
+    expect($(w, 'batch-header-unsure').text()).toContain('第 1 列「外帶」當成欄名，沒有做成碼。')
+    await $(w, 'batch-keep-first-row').trigger('click')
+    await flushPromises()
+    expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 4 張。')
+    expect($(w, 'batch-header-unsure').exists()).toBe(false)
+  })
+
+  it('空白列、有問題的列都算進「為什麼少做」；混了幾筆不是網址的會列出是哪幾列', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '編號\t網址\nA1\thttps://example.com/1\n\nA2\t\nA3\t待補\nA4\thttps://example.com/4\nA5\thttps://example.com/5')
+    expect($(w, 'batch-count').text()).toBe('貼了 7 列，目前可以做 4 張：第 1 列「編號、網址」是欄名、1 列是空白、1 列有問題。')
+    expect($(w, 'batch-mixed').text()).toContain('有 1 列看起來不是網址，跟其他的不一樣：第 5 列。')
+  })
+
+  it('上面有大標題：標題和欄名都不做成碼，說明裡寫清楚', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '114 年度財產清冊\t\n財產編號\t品名\nF-001\t會議桌\nF-002\t辦公椅')
+    expect(firsts(w)).toEqual([['F-001.png', 'F-001'], ['F-002.png', 'F-002']])
+    expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 2 張：欄名上面 1 列是大標題、第 2 列「財產編號、品名」是欄名。')
+  })
+
+  it('印標籤紙時前 3 筆寫第幾列，不寫檔名', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002')
+    await w.find('[data-test="batch-output-label"]').setValue(true)
+    await flushPromises()
+    expect(firsts(w)).toEqual([['第 2 列', 'TP-0001'], ['第 3 列', 'TP-0002']])
+  })
+})
+
 describe('逐列檢查', () => {
   it('錯誤列標紅寫原因，預設全部修好才產生；改成略過就能下載', async () => {
     const w = mount(BatchTool, opts)
@@ -87,25 +250,20 @@ describe('逐列檢查', () => {
     expect($(w, 'batch-download').attributes('disabled')).toBeUndefined()
   })
 
-  it('Code 39 含 $ / + % 時提醒讀回來可能不一樣，但不擋下載；其他碼制不提醒', async () => {
+  it('Code 39 讀不回原樣的列標成有問題；換成 Code 128 或 QR Code 就沒事', async () => {
     const w = mount(BatchTool, opts)
     await w.find('[data-test="batch-sym-code39"]').setValue(true)
-    await paste(w, 'AB$E1\nTP+G01\nX%U\nA/B\nTP-0001')
-    expect($(w, 'batch-summary').text()).toContain('5 筆可以產生')
-    expect($(w, 'batch-code39-shift').text()).toContain('有 4 筆內容含 $ / + % 這幾個符號')
-    expect($(w, 'batch-code39-shift').text()).toContain('改用 Code 128')
-    expect($(w, 'batch-download').attributes('disabled')).toBeUndefined()
-    await paste(w, 'TP-0001\nTP 0002')
-    expect($(w, 'batch-code39-shift').exists()).toBe(false)
-    // 同樣的內容換成 Code 128 或 QR Code 就讀得回原樣，不提醒
-    await paste(w, 'A/B')
-    expect($(w, 'batch-code39-shift').exists()).toBe(true)
-    await w.find('[data-test="batch-sym-code128"]').setValue(true)
-    await flushPromises()
-    expect($(w, 'batch-code39-shift').exists()).toBe(false)
-    await w.find('[data-test="batch-sym-qr"]').setValue(true)
-    await flushPromises()
-    expect($(w, 'batch-code39-shift').exists()).toBe(false)
+    await paste(w, 'AB$E1\nTP+G01\nX%U\nA/B\nTP-0001\n1/2')
+    expect($(w, 'batch-summary').text()).toContain('2 筆可以產生')
+    expect($(w, 'batch-issues').text()).toContain('第 4 列「A/B」：「/B」做成 Code 39')
+    expect($(w, 'batch-issues').text()).toContain('改用 Code 128')
+    expect($(w, 'batch-download').attributes('disabled')).toBeDefined()
+    for (const sym of ['code128', 'qr']) {
+      await w.find(`[data-test="batch-sym-${sym}"]`).setValue(true)
+      await flushPromises()
+      expect($(w, 'batch-issues').exists(), sym).toBe(false)
+      expect($(w, 'batch-summary').text(), sym).toContain('6 筆可以產生')
+    }
   })
 
   it('店內碼提醒只在 EAN-13 是 2 開頭時出現', async () => {

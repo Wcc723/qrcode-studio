@@ -1,0 +1,546 @@
+/**
+ * 從貼上的表格判斷：第一列是不是欄名、哪一欄要做成碼（內容欄）、哪一欄當檔名。純函式，不碰 DOM。
+ *
+ * 選錯欄不會有錯誤訊息，只會整批印出內容不對的碼，所以：
+ * - 先看值、再看欄名：真的是網址的那一欄最優先（欄名寫「網址」但裡面不是網址的不算）
+ * - 沒有網址欄時選像編號的那一欄（條碼、財產編號、貨號、學號、SKU…）
+ * - 分不出來就回 -1，由畫面請使用者自己選，不默默用第一欄
+ * 常見表格的對照在 test/fixtures/batch/tables.json，改規則時 columns.test.ts 要綠。
+ */
+import { isBlankRow } from './table'
+import { gtinCheckDigit } from '../validateBarcode'
+
+/* ======================================================================
+ * 一格是什麼
+ * ==================================================================== */
+
+export type CellKind =
+  | 'blank'
+  /** 「待補」「無」「N/A」「-」：還沒填的格子 */
+  | 'placeholder'
+  /** 是、否、Y、N */
+  | 'flag'
+  /** 網址（含沒寫 https:// 的 www.…、forms.gle/…），以及 WIFI:、mailto: 這類本來就是要做成碼的內容 */
+  | 'link'
+  /** 編號、條碼 */
+  | 'code'
+  /** 數量、金額、百分比、帶單位的數字；五位以內的整數也算，要靠欄名才知道是不是編號 */
+  | 'number'
+  | 'date'
+  /** 電話、Email、IP 位址 */
+  | 'contact'
+  /** 名稱、說明 */
+  | 'text'
+
+/** 沒寫 https:// 又沒有路徑的網域，只認常見的結尾：image.jpg、v1.2 不能當成網址 */
+const TLD = 'com|net|org|edu|gov|int|info|biz|io|co|me|cc|tw|jp|kr|cn|hk|sg|my|us|uk|ca|au|nz|de|fr|eu|app|dev|page|site|online|shop|store|link|xyz|asia|tv|ai|ly|gl|gle|ee|be|to|gg|la|im|id|museum|club|cafe'
+const LINK = /^https?:\/\/[^\s/]\S*$/i
+const LINK_BARE_PATH = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?[/?#]\S*$/i
+const LINK_BARE = new RegExp(`^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLD})$`, 'i')
+const LINK_WWW = /^www\.[^\s.]+\.\S+$/i
+const PAYLOAD = /^(?:mailto:|tel:|sms:|smsto:|geo:|wifi:|matmsg:|mecard:|begin:v(?:card|event|calendar)|[a-z][a-z0-9+.-]*:\/\/\S)/i
+
+const PLACEHOLDER = /^(?:[-–—_/.?？~～]+|無|沒有|待補|待填|待定|待確認|待建立|未填|未定|未提供|尚未\S{0,6}|n\/?a|tbd|tba|tbc|none|null|nil|pending|to come|coming soon|#n\/a|#ref!)$/i
+const FLAG = /^(?:y|n|yes|no|true|false|v|x|ok|是|否|有|已|未|[\u2713\u2714\u2717○●◯])$/i
+
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?'
+const DATE = new RegExp([
+  // 2026/12/25、114.03.15、98/3/5；01-02-03 是儲位、料號常見的寫法，兩碼的年份只認斜線
+  '^(?:民國)?(?:\\d{3,4}[/.-](?:0?[1-9]|1[0-2])[/.-]|\\d{2}/(?:0?[1-9]|1[0-2])/)(?:0?[1-9]|[12]\\d|3[01])(?:\\s.*|\\(.*)?$',
+  '^(?:0?[1-9]|1[0-2]|[12]\\d|3[01])/(?:0?[1-9]|[12]\\d|3[01])(?:/\\d{2,4})?(?:\\s.*|\\(.*)?$', // 12/25、12/25/2026
+  '^(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\\d|3[01])-\\d{4}$', // 12-25-2026
+  '^(?:民國)?\\d{2,4}年(?:\\d{1,2}月(?:\\d{1,2}日?)?)?.*$', '^\\d{1,2}月\\d{1,2}日.*$',
+  `^${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{2,4})?(?:\\s.*)?$`, `^\\d{1,2}[\\s-]${MONTH}(?:[\\s-]\\d{2,4})?$`, `^${MONTH}[\\s-]\\d{2,4}$`,
+  '^\\d{1,2}:\\d{2}(?::\\d{2})?\\s*(?:am|pm)?(?:\\s*[-–~～至到]\\s*.*)?$', '^\\d{1,2}\\s*(?:am|pm)$',
+].join('|'), 'i')
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/
+const PHONE = /^(?:\+\d{1,3}[\s-]?)?(?:\(\d{2,4}\)|\d{2,4})(?:[\s-]?\d{3,4}){1,3}(?:\s*(?:#|ext\.?|轉|分機)\s*\d+)?$/i
+
+const UNIT = 'cm|mm|m|km|kg|g|mg|lbs?|oz|ml|l|gb|tb|mb|w|kw|v|a|hz|ghz|in|ft|inch|inches|pcs?|ea|hrs?|mins?|days?|years?|yrs?|元|個|台|臺|件|張|本|支|組|盒|箱|包|瓶|人|名|次|年|月|天|日|小時|分鐘|公分|公尺|公斤|公克|公升|毫升|吋|坪|樓|折|歲|份|雙|條|罐|袋'
+const NUMBER = new RegExp(`^[-+]?(?:nt\\$?|us\\$?|\\$|€|£|¥|約)?\\s*(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?\\s*(?:%|％|${UNIT})?$`, 'i')
+
+/** 只有英數與 - _ . / : # +，而且至少一個數字 */
+const CODE = /^[A-Za-z0-9\-_./:#+]+$/
+/** 編號後面加註：A01（舊）、E-2.01(rev) */
+const CODE_NOTE = /\s*\([^()]{1,8}\)$/
+/** 銘牌上連字首一起抄的：SN 12345、No. 0021 */
+const CODE_PREFIXED = /^(?:s\/?n|no|id|ref|tag|lot|po)\s?[.:#]?\s?[a-z]{0,3}-?\d{3,}$/i
+/** 一句話裡夾著網址 */
+const HAS_LINK = /https?:\/\/\S/i
+/** 中文字開頭的編號：總務-0001、北字第1140023號、財產0012、第 3 號；「會議室301」「筆電2」是名稱，不算 */
+const CODE_CJK = /^第\s?[A-Za-z]{0,2}\d+\s?號$|^[㐀-鿿A-Za-z]{1,8}(?:[-_－#]\s?[A-Za-z]{0,3}\d+(?:[-_]\d+)*|0\d+|\d{4,}|(?:字)?第\s?[A-Za-z]{0,2}\d+)\s?號?$/
+
+export function cellKind(raw: string): CellKind {
+  const v = raw.normalize('NFKC').trim()
+  if (!v) return 'blank'
+  if (PLACEHOLDER.test(v)) return 'placeholder'
+  if (LINK.test(v) || LINK_WWW.test(v) || PAYLOAD.test(v)) return 'link'
+  if (EMAIL.test(v) || IPV4.test(v)) return 'contact'
+  if (LINK_BARE_PATH.test(v) || LINK_BARE.test(v)) return 'link'
+  if (FLAG.test(v)) return 'flag'
+  if (/^\d+$/.test(v)) {
+    // 09 開頭的十碼、0 開頭的市話是電話；0 開頭的其他數字（001、0012）是編號，六位以上也是（條碼、學號）
+    if (/^0\d{8,9}$/.test(v)) return 'contact'
+    return v.length >= 6 || (v.length >= 2 && v.startsWith('0')) ? 'code' : 'number'
+  }
+  if (DATE.test(v)) return 'date'
+  if (NUMBER.test(v)) return 'number'
+  if (isPhone(v)) return 'contact'
+  if (CODE.test(v) && /\d/.test(v)) return 'code'
+  const noted = v.replace(CODE_NOTE, '')
+  if (noted !== v && CODE.test(noted) && /\d/.test(noted) && /[^\d]/.test(noted)) return 'code'
+  if (CODE_PREFIXED.test(v)) return 'code'
+  if (CODE_CJK.test(v)) return 'code'
+  return 'text'
+}
+
+function isPhone(v: string): boolean {
+  if (!PHONE.test(v)) return false
+  const digits = v.replace(/\D/g, '').length
+  // 01-02-03、978-0-201 這類編號不是電話：要有 +、括號，或 0 開頭，或美國的 555-0100、212-555-0100
+  return digits >= 7 && digits <= 16 && (/^[+(0]/.test(v) || /^\d{3}[\s-]\d{4}$|^\d{3}[\s-]\d{3}[\s-]\d{4}/.test(v))
+}
+
+/** 掃出來有用的內容（網址、編號、電話…），不是一段名稱或說明 */
+const isPlainWords = (kind: CellKind) => kind === 'text' || kind === 'flag' || kind === 'placeholder'
+
+/* ======================================================================
+ * 一格欄名是什麼
+ * ==================================================================== */
+
+export type HeaderRole =
+  | 'file'
+  /** 欄名就寫了 QR、掃描：要做成碼的內容 */
+  | 'qr'
+  /** 只寫「內容」「Content」 */
+  | 'content'
+  | 'link'
+  /** 圖片、Logo 的網址 */
+  | 'image'
+  | 'barcode'
+  /** 財產編號、學號、貨號、SKU */
+  | 'id'
+  /** 序號、批號 */
+  | 'serial'
+  /** 桌號、儲位、車位 */
+  | 'spot'
+  /** 只寫「編號」「No.」：可能是真的編號，也可能只是第幾列 */
+  | 'generic'
+  /** 項次：第幾列 */
+  | 'index'
+  /** 電話、日期、數量、價格、型號、部門代碼…：長得像編號，但不是這一列的編號 */
+  | 'other'
+  /** 名稱、姓名、標題 */
+  | 'name'
+  /** 說明、備註、位置、部門：有字，但認不出是哪一筆 */
+  | 'note'
+  | 'unknown'
+
+/** 「網址（必填）」「asset_tag」「itemCode」「商品\n條碼」整理成比對用的樣子 */
+function headerText(raw: string): string {
+  const v = raw.normalize('NFKC').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
+  const bare = v.replace(/\([^)]*\)|\[[^\]]*\]|【[^】]*】/g, ' ')
+  return (bare.trim() ? bare : v).replace(/[_\-.:*、,"'“”「」]+/g, ' ').replace(/\s+/g, ' ')
+    // 中文字之間的空白與換行不算（「財 產 編 號」「商品\n條碼」）
+    .replace(/([㐀-鿿])\s+(?=[㐀-鿿])/g, '$1').trim()
+}
+
+const H_FILE = /檔名|檔案名稱|\bfile ?name\b/
+const H_IMAGE = /圖片|圖檔|照片|相片|縮圖|圖示|\b(?:image|img|photo|picture|thumbnail|logo|icon)s?\b/
+const H_LINK = /網址|連結|鏈結|鏈接|網站|官網|網頁|粉專|粉絲專頁|表單|短網|\b(?:urls?|links?|hyperlinks?|href|web|web ?sites?|web ?pages?|landing ?pages?|sites?|uri|destination)\b/
+const H_BARCODE = /條碼|\b(?:barcodes?|bar code|ean|gtin|upc|isbn|jan)\b/
+const H_QR = /qr|二維碼|掃碼|掃描(?:後|內容|網址|連結|開啟)|\bscan to\b/
+const H_CONTENT = /^(?:內容|碼的內容|文字|content|contents|text|data|payload|value)$/
+const H_INDEX = /^(?:項次|項目編號|列號|排序|順序|#|row|row (?:no|number|#)|line|line (?:no|number)|item #|sort|order)$/
+const H_GENERIC = /^(?:編號|序號|代號|代碼|編碼|號碼|流水號|id|no|num|number|code|tag|key|ref|reference|sn|s\/n)$/
+
+/** 這些欄的值常常像編號，但不是這一列的編號 */
+const H_OTHER = new RegExp([
+  '電話|手機|行動|傳真|分機|聯絡方式|郵遞區號|區號|地址|住址|門牌|信箱|e ?mail|統一編號|統編|身分證|護照|密碼|驗證碼|帳號',
+  '日期|時間|時段|年度|年份|年限|月份|期限|效期|學期|生日|數量|人數|庫存|次數|名額|價|金額|費|成本|折扣|稅|型號|規格|尺寸|大小|容量|重量|版本|色號|尺碼|顏色|樓層|經度|緯度|座標|狀態|成績|分數',
+  '(?:部門|單位|處室|科室|類別|分類|種類|科目|地區|縣市|國家|保固|廠商|供應商|保管人|使用人|承辦人|負責人|借用人|經手人)(?:代碼|代號|編號|碼)?$',
+  '\\b(?:phones?|mobile|cell|tel|telephone|fax|ext|extension|date|time|year|month|day|qty|quantity|count|on hand|in stock|price|cost|amount|total|subtotal|fee|rate|msrp|value|model|size|spec|version|revision|weight|colou?r|dimensions?|zip|postal|address|floor|city|state|county|country|lat|latitude|lon|lng|longitude|dept|department|category|type|status|condition|e ?mail|tax|ein|ssn|password|pin|age|score|grade|capacity|percent|percentage|duration|hours|warranty|expir\\w*|due|start|end|calibrat\\w*|inspected|inspection|purchased|acquired|assigned|reorder|sqft|sq ft|beds?|baths?|gps|coordinates|area code|cost center|vendor|supplier|manufacturer|make|notes?|remarks?)\\b',
+].join('|'))
+/** 上面的字後面明確接「ID、tag」時，還是有可能是編號（End user ID、Day pass ID） */
+const H_ID_SUFFIX = /\b(?:id|tag|sku|barcode)$/
+
+const H_SERIAL = /(?:^|[^流水])序號$|機號$|批號$|車號$|車牌(?:號碼)?$|\b(?:(?:license )?plate(?: (?:no|number))?|serial|serial (?:no|number|#)|s\/n|sn|lot|lot (?:no|number)|batch|batch (?:no|number|id))\b/
+const H_SPOT = /(?:桌號|座號|座位|房號|床號|儲位|櫃位|櫃號|架號|車位|攤位|倉位|戶號|桌次|櫃台|床位|格位)(?:編號|代碼|號碼)?$|\b(?:table|seat|room|bin|shelf|rack|slot|locker|booth|space|spot|bay|aisle|station|lane|gate|suite|apt|plot|stall|desk)s?(?: ?(?:no|number|id|code|#|location))?$/
+const H_ID = new RegExp([
+  '(?:編號|代號|代碼|編碼|號碼|序號|條號)$',
+  '(?:學|工|員工?|貨|料|品|票|卡|單|批|案|證|箱|件|索書|病歷|登錄|登記|晶片|庫|館藏|店|社|文|標|案|券|商品|產品|會員|志工|卷宗|門票|訂位|預約|報名|訂單|合約|檔)號$', '(?:報到|核銷|兌換|取貨|取件|入場|驗票|借書)碼$', '員編$|料件碼$|產品碼$|商品碼$|追溯碼$|溯源碼$|識別碼$',
+  '\\b(?:sku|skus|vin|mpn|asn|uid|uuid|plu|callsign|badge)\\b', '\\b(?:id|tag|code|no|number|num)$', ' #$', '^(?:id|tag|no|number|code) ',
+].join('|'))
+const H_NOTE = /說明|描述|備註|簡介|介紹|內容|位置|地點|場地|單位|部門|\b(?:descriptions?|desc|locations?|departments?|details?|summary|content|contents)\b/
+const H_NAME = /名稱|名字|姓名|品名|書名|店名|標題|主題|品項|項目|活動|課程|單元|門市|人員|作者|講師|設備|\b(?:name|title|item|product|event|session|course|class|store|author|artist|speaker|property|subject|breed|species|owner|guest|student|employee|member|attendee)s?\b/
+
+export function headerRole(raw: string): HeaderRole {
+  const h = headerText(raw)
+  if (!h) return 'unknown'
+  if (H_FILE.test(h)) return 'file'
+  if (H_IMAGE.test(h)) return 'image'
+  if (H_QR.test(h)) return 'qr'
+  if (H_CONTENT.test(h)) return 'content'
+  if (H_LINK.test(h)) return 'link'
+  if (H_BARCODE.test(h)) return 'barcode'
+  if (H_INDEX.test(h)) return 'index'
+  if (H_GENERIC.test(h)) return 'generic'
+  if (H_OTHER.test(h)) return H_ID_SUFFIX.test(h) ? 'unknown' : 'other'
+  if (H_SERIAL.test(h)) return 'serial'
+  if (H_SPOT.test(h)) return 'spot'
+  if (H_ID.test(h)) return 'id'
+  if (H_NOTE.test(h)) return 'note'
+  return H_NAME.test(h) ? 'name' : 'unknown'
+}
+
+/* ======================================================================
+ * 第一列是不是欄名
+ * ==================================================================== */
+
+/**
+ * 一看就是欄名的字。只用來判斷第一列是不是欄名，所以只認整格。
+ * 「財產編號」「商品名稱」「購置日期」這類可以帶前綴；「單位」「部門」「位置」只認整格：
+ * 「總務單位」「資訊部門」也可能是資料列裡的值。
+ */
+const HEADER_WORDS = new RegExp(`^(?:${[
+  '.{0,8}(?:編號|代號|代碼|序號|號碼|編碼|料號|品號|貨號|條碼|名稱|品名|網址|連結|日期|檔名|姓名|電話|手機|地址|時間|型號|金額|單價|售價|數量|備註|說明)',
+  '卷宗號|學號|工號|員編|座號|桌號|房號|票號|卡號|單號|批號|機號|車號|病歷號|索書號|書名|班級|年級|科目|作者|講師|主講人|品項|項目|項次|內容|活動內容|商品內容|課程內容|標題|主題|活動|課程|門市|店名|分店|官網|網站|表單|google ?表單|報名表單?',
+  '保管人|保管單位|使用單位|單位|部門|位置|儲位|櫃位|車位|攤位|地點|場地|價格|定價|規格|尺寸|類別|分類|狀態|信箱|公司|職稱|樓層|區域|庫存|人數|講者|qr ?code|qr ?code ?內容|qr ?碼',
+  '(?:ean|gtin|upc|isbn)(?: \\d+)?|url|links?|web ?site|web ?page|landing page|sku|vin|id|no|#|name|title|code|barcode|item|asset|content|file ?name|qr|qr content|destination',
+  '(?:[a-z]+ ){0,2}(?:tag|id|name|number|no|#|url|link|code|date|price|address|website|title|type)',
+  'description|location|quantity|qty|price|cost|category|type|notes?|email|e mail|phone|address|city|state|zip|department|dept|room|table|seat|bin|model|serial|size|color|status|owner|assigned to|date|time|floor|building|manufacturer|brand|author|breed|species|speaker|instructor|event|course|store|employee|student|member|guest|product|row|web|vendor|badge',
+].join('|')})$`, 'i')
+
+function isHeaderWord(cell: string): boolean {
+  const h = headerText(cell)
+  return h.length > 0 && h.length <= 24 && cellKind(cell) !== 'link' && HEADER_WORDS.test(h)
+}
+
+/** 認得的欄名裡，也可能是一筆資料的字：通路叫「門市」「網路」「電話」，識別證的身分是「講師」「Staff」 */
+const MAYBE_DATA = new RegExp(`^(?:${[
+  '門市|分店|商品|活動|課程|電話|手機|信箱|官網|網站|表單|google ?表單|報名表單?|公司|單位|部門|位置|儲位|櫃位|車位|攤位|地點|場地|區域|樓層|講者|作者|講師|主講人|保管人|保管單位|使用單位',
+  'web|web ?site|web ?page|landing page|item|asset|product|email|e mail|phone|address|city|state|location|department|dept|room|table|seat|bin|floor|building|store|vendor|badge|event|course|author|speaker|instructor|owner|employee|student|member|guest|notes?',
+].join('|')})$`, 'i')
+/** 只會是欄名的字：學號、貨號、名稱、網址 */
+const isHeaderOnly = (cell: string) => isHeaderWord(cell) && !MAYBE_DATA.test(headerText(cell))
+
+export interface HeaderGuess {
+  /** 欄名列的索引（第一個不是空白的列，上面有大標題時是大標題底下那一列）；沒有欄名列是 -1 */
+  index: number
+  /** 是不是認得的欄名。false 是從底下的值推的，畫面要寫出這一列沒有做成碼，讓人可以改 */
+  sure: boolean
+}
+
+/** 最上面是大標題就往下找欄名那一列；不是就回原本那一列 */
+function belowTitle(rows: readonly string[][], first: number): number {
+  const filled = (cells: string[]) => cells.filter(c => c.trim())
+  for (let i = first, seen = 0; i < rows.length && seen < 3; i += 1) {
+    const cells = filled(rows[i]!)
+    if (!cells.length) continue
+    if (cells.length > 1) return i > first && cells.filter(isHeaderWord).length * 2 >= cells.length ? i : first
+    if (cellKind(cells[0]!) === 'link') return first
+    if (isHeaderWord(cells[0]!)) {
+      // 只有一欄的清單：標題底下是只會當欄名的字，再下面都是編號、數字或網址。「台北、門市、A01」分不出來，全部當成資料
+      if (i === first || !isHeaderOnly(cells[0]!)) return first
+      const body = rows.slice(i + 1).map(filled).filter(c => c.length)
+      const listed = body.filter(c => c.length === 1 && ['code', 'link', 'number', 'contact'].includes(cellKind(c[0]!))).length
+      return body.length > 0 && listed / body.length >= 0.8 ? i : first
+    }
+    // 標題是一段字；像編號的是資料
+    if (cellKind(cells[0]!) !== 'text') return first
+    seen += 1
+  }
+  return first
+}
+
+/**
+ * 第一個不是空白的列是不是欄名：
+ * 1. 那一列有網址就一定是資料
+ * 2. 有一格是認得的欄名（編號、名稱、網址、SKU…）。「門市、A01」底下是「網路、A02」時，A01 跟底下是同一種東西：
+ *    認得的欄名只有「門市」這種也可能是資料的字，就當成資料；有「貨號」這種只會是欄名的字，就當成欄名但標明不確定
+ * 3. 或某一欄底下的值八成以上是編號或網址，第一列那一格卻是沒有數字的文字（「掃描後開啟」），
+ *    而且別的欄第一格看起來不像資料
+ * 最上面只有一格的大標題（「114 年度財產清冊」）底下緊接著欄名時，欄名是下面那一列，大標題不是資料。
+ * 只有一列資料時不算有欄名（那一列就是唯一的一筆）。拿不準時當成資料：
+ * 多做一張「欄名」在前 3 筆就看得到，少做一張看不出來。
+ */
+export function detectHeaderRow(rows: readonly string[][]): HeaderGuess {
+  const top = rows.findIndex(cells => !isBlankRow(cells))
+  if (top === -1) return { index: -1, sure: true }
+  const first = belowTitle(rows, top)
+  const body = rows.slice(first + 1).filter(cells => !isBlankRow(cells))
+  if (body.length === 0) return { index: -1, sure: true }
+  const head = rows[first]!.map(c => c.trim())
+  const kinds = head.map(cellKind)
+  if (kinds.includes('link') || head.some(c => HAS_LINK.test(c))) return { index: -1, sure: true }
+
+  const bodyKinds = (column: number) => body.map(cells => cellKind(cells[column] ?? '')).filter(k => k !== 'blank' && k !== 'placeholder')
+  const mostly = (list: CellKind[], ...want: CellKind[]) => list.length > 0 && list.filter(k => want.includes(k)).length / list.length >= 0.8
+  /** 第一列有幾格跟底下是同一種東西 */
+  const sameAsBody = (...want: CellKind[]) => kinds.filter((kind, column) => want.includes(kind) && !isHeaderWord(head[column]!) && mostly(bodyKinds(column), kind)).length
+  const words = head.filter(isHeaderWord).length
+  if (words) {
+    const same = sameAsBody('code', 'date', 'contact')
+    if (same >= words && !head.some(isHeaderOnly)) return { index: -1, sure: true }
+    // 「產品、2024、2025」這種用數字當欄名的也有，所以數字只算不確定
+    return { index: first, sure: !same && sameAsBody('number') < words }
+  }
+  const looksLikeData = sameAsBody('code', 'date', 'number', 'contact') > 0
+  if (looksLikeData) return { index: -1, sure: true }
+  const titled = kinds.some((kind, column) =>
+    kind === 'text' && !/\d/.test(head[column]!) && !/^[A-Z]+-[A-Z-]+$/.test(head[column]!) && head[column]!.length <= 40 && mostly(bodyKinds(column), 'code', 'link'))
+  return titled ? { index: first, sure: false } : { index: -1, sure: true }
+}
+
+/* ======================================================================
+ * 哪一欄做成碼、哪一欄當檔名
+ * ==================================================================== */
+
+interface ColumnFacts {
+  index: number
+  role: HeaderRole
+  /** 有填的值（不含空白與「待補」）；一個都沒有就是空欄 */
+  filled: number
+  /** 填了幾成 */
+  filledRatio: number
+  links: number
+  /** 一句話裡夾著網址的格子 */
+  buried: number
+  /** 值多半是什麼 */
+  main: CellKind
+  mainRatio: number
+  /** 不重複的比例 */
+  unique: number
+  /** 值是 1、2、3… 的流水號 */
+  running: boolean
+  /** 值是一樣長的四位以上整數（不含年份），而且多半不是整十（價格）：40018、40019 */
+  sameLength: boolean
+  /** 值是檢查碼正確的商品條碼 */
+  gtin: boolean
+  /** 沒有數字、但寫法像編號：SONY-A、xl-red */
+  letterCode: boolean
+  /** 每一格都是一個不含空白的英文字，看不出是編號還是名稱：SonyA、Laptop */
+  oneWord: boolean
+}
+
+function isGtin(v: string): boolean {
+  const d = v.replace(/[\s-]/g, '')
+  return /^(?:\d{8}|\d{12,14})$/.test(d) && gtinCheckDigit(d.slice(0, -1)) === d.slice(-1)
+}
+
+/** 只有英文字母的編號：SONY-A、sony-b、XLRED；Laptop 不算 */
+const isLetterCode = (v: string) => /^(?:[A-Z]{2,}|[A-Za-z0-9]+(?:[-_./][A-Za-z0-9]+)+)$/.test(v.trim())
+const ONE_WORD = /^[\x21-\x7e]+$/
+
+function columnFacts(rows: readonly string[][], headerIndex: number): ColumnFacts[] {
+  const columnCount = rows.reduce((max, cells) => Math.max(max, cells.length), 0)
+  const header = headerIndex >= 0 ? rows[headerIndex]! : null
+  const body = rows.filter((cells, index) => index > headerIndex && !isBlankRow(cells))
+  return Array.from({ length: columnCount }, (_, index) => {
+    const values: string[] = []
+    const kinds = new Map<CellKind, number>()
+    for (const cells of body) {
+      const value = (cells[index] ?? '').trim()
+      const kind = cellKind(value)
+      if (kind === 'blank' || kind === 'placeholder') continue
+      values.push(value)
+      kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+    }
+    const filled = values.length
+    const [main, count] = [...kinds].sort((a, b) => b[1] - a[1])[0] ?? ['blank' as const, 0]
+    return {
+      index, filled, main,
+      filledRatio: body.length ? filled / body.length : 0,
+      role: header ? headerRole(header[index] ?? '') : 'unknown',
+      links: kinds.get('link') ?? 0,
+      buried: values.filter(v => HAS_LINK.test(v) && cellKind(v) !== 'link').length,
+      mainRatio: filled ? count / filled : 0,
+      unique: filled ? new Set(values).size / filled : 0,
+      running: filled > 0 && values.every((v, i) => /^(?:0|[1-9]\d*)$/.test(v) && Number(v) === Number(values[0]) + i) && Number(values[0]) <= 1,
+      sameLength: filled > 1 && values.every(v => /^(?!(?:19|20)\d\d$)[1-9]\d{3,}$/.test(v) && v.length === values[0]!.length)
+        && values.filter(v => v.endsWith('0')).length * 2 <= filled,
+      gtin: filled > 0 && values.filter(isGtin).length / filled >= 0.8,
+      letterCode: filled > 0 && values.filter(isLetterCode).length / filled >= 0.8,
+      oneWord: filled > 0 && values.every(v => ONE_WORD.test(v)),
+    }
+  })
+}
+
+/** 多像「這一列的編號」；0 是不像 */
+function idScore(c: ColumnFacts, hasHeader: boolean): number {
+  if (!c.filled || c.links || c.main === 'flag') return 0
+  const codes = c.main === 'code' && c.mainRatio >= 0.8
+  // 編號不會每列都一樣：重複太多的是部門代碼、分類這種欄
+  const distinct = c.unique >= 0.9
+  const machine = c.main === 'code' || c.main === 'number'
+  switch (c.role) {
+    case 'barcode': return machine ? 5 : 0
+    case 'id': return !distinct ? 1 : machine || c.unique === 1 ? 4 : 0
+    case 'generic': return c.running ? 0.5 : distinct && machine ? 4 : 0
+    case 'serial': return c.running ? 0.5 : distinct && machine ? 3 : 0
+    case 'spot': return distinct && c.main !== 'date' ? 3 : 0
+    case 'index': return 0.5
+    case 'unknown':
+    case 'content':
+    case 'qr':
+      if (c.gtin && distinct) return 5
+      if (!hasHeader && distinct && c.sameLength) return 1
+      return codes && distinct ? (hasHeader ? 2 : 4) : 0
+    case 'name':
+    case 'note': return codes && distinct ? 2 : 0
+    default: return 0
+  }
+}
+
+export interface ColumnGuess {
+  /** 內容欄（0 起算）；-1 是分不出來，要請使用者自己選 */
+  content: number
+  /** 檔名欄（0 起算）；等於內容欄時表示用內容本身當檔名，-1 表示用流水號 */
+  name: number
+  /** 分不出來時，同樣有可能的幾欄（可能是空的） */
+  candidates: number[]
+}
+
+/** 分數最高的那幾個 */
+function top<T>(list: readonly T[], score: (item: T) => number): T[] {
+  const best = Math.max(0, ...list.map(score))
+  return best > 0 ? list.filter(item => score(item) === best) : []
+}
+
+function pickContent(cols: readonly ColumnFacts[], hasHeader: boolean): { content: number; candidates: number[] } {
+  const filled = cols.filter(c => c.filled > 0)
+  if (!filled.length) return { content: cols.length === 1 ? 0 : -1, candidates: [] }
+  if (filled.length === 1) return { content: filled[0]!.index, candidates: [] }
+  const decide = (list: ColumnFacts[]) => (list.length === 1
+    ? { content: list[0]!.index, candidates: [] }
+    : { content: -1, candidates: list.map(c => c.index) })
+
+  let ids = top(filled, c => (idScore(c, hasHeader) >= 1 ? idScore(c, hasHeader) : 0))
+  // 欄名寫編號的那欄都是字、寫名稱的那欄才是編號：欄名對調了，看值
+  const named = filled.filter(c => c.role === 'name' && idScore(c, hasHeader) > 0)
+  if (named.length && ids.every(c => c.role === 'id' && c.main === 'text' && !c.letterCode)) {
+    // 貨號 SonyA、品名 PS5：說不準是對調還是真的貨號，兩欄都列出來
+    ids = ids.some(c => c.oneWord) ? [...ids, ...named].sort((a, b) => a.index - b.index) : named
+  }
+
+  // 1. 值真的是網址：欄名寫了 QR 的 > 一般網址 > 圖片網址
+  const linkCols = filled.filter(c => c.links / c.filled >= 0.5 || (c.links > 0 && (c.role === 'link' || c.role === 'qr')))
+  if (linkCols.length) {
+    const best = top(linkCols, c => (c.role === 'qr' ? 3 : c.role === 'image' ? 1 : 2))
+    // 只有圖片網址、又另外有編號：兩個都可能
+    if (best.every(c => c.role === 'image') && ids.length) return decide([...best, ...ids])
+    // 欄名寫網址，值卻大多不是（同上、請洽服務台、Email）：不能當成網址欄，也不能略過它
+    if (best.every(c => c.links / c.filled < 0.5)) return { content: -1, candidates: [...best, ...ids].map(c => c.index) }
+    return decide(best)
+  }
+  // 網址夾在一句話裡，整句做成碼手機打不開：請使用者決定
+  const buried = filled.filter(c => c.buried / c.filled >= 0.5)
+  if (buried.length) return { content: -1, candidates: [...buried, ...ids].map(c => c.index) }
+
+  // 2. 欄名就寫著是 QR Code 或掃描的內容
+  const qr = filled.filter(c => c.role === 'qr' && c.main !== 'flag' && c.main !== 'date')
+  // 「QR Code」欄寫的是「已印、未印」這種重複的字：不是內容
+  if (qr.length === 1 && (qr[0]!.main !== 'text' || qr[0]!.unique >= 0.9)) return decide(qr)
+  if (qr.length) return { content: -1, candidates: [] }
+
+  // 3. 欄名只寫「內容」：另外沒有像編號的欄才算數，不然「內容」多半是說明
+  const plain = filled.filter(c => c.role === 'content' && c.main !== 'number' && c.main !== 'date')
+  const rest = filled.filter(c => c.role !== 'content' && c.role !== 'file' && c.role !== 'index' && !c.running)
+  if (plain.length === 1 && !rest.length) return decide(plain)
+  if (plain.length && ids.length && !ids.some(c => c.role === 'content')) return decide([...ids, ...plain])
+
+  // 4. 像編號的那一欄；同樣像的有兩欄以上就請使用者選
+  return decide(ids)
+}
+
+function pickName(cols: readonly ColumnFacts[], hasHeader: boolean, content: number): number {
+  const target = cols[content]
+  if (!target) return -1
+  const others = cols.filter(c => c.index !== content && c.filled > 0)
+  const file = others.find(c => c.role === 'file')
+  if (file) return file.index
+  const contentIsLink = target.links > 0
+  const own = idScore(target, hasHeader)
+  const id = top(others.filter(c => !c.links), c => idScore(c, hasHeader))[0]
+  if (!contentIsLink) {
+    // 內容本身就是編號：檔名用內容，跟碼對得起來。條碼那一串數字認不出是哪一件，有貨號就用貨號
+    if (own >= 1 && own < 5) return content
+    return id && idScore(id, hasHeader) >= 1 ? id.index : content
+  }
+  // 網址當檔名又長又難認：編號 > 名稱 > 桌號、序號 > 其他幾乎不重複的字 > 流水號
+  if (id && idScore(id, hasHeader) >= 4) return id.index
+  const words = others.filter(c => !c.links && c.main === 'text' && c.unique >= 0.9 && c.filledRatio >= 0.8)
+  // 桌號這種只有數字的（吧台、1、2…）也認得出是哪一張；日期、價格、電話不行
+  const rest = others.find(c => !c.links && c.role !== 'other' && ['text', 'code', 'number'].includes(c.main) && c.unique >= 0.9 && c.filledRatio >= 0.8)
+  return (words.find(c => c.role === 'name') ?? id ?? words[0] ?? rest)?.index ?? -1
+}
+
+/** 猜內容欄與檔名欄，規則見檔頭。畫面上一律讓使用者用下拉選單改 */
+export function guessColumns(rows: readonly string[][], headerIndex: number): ColumnGuess {
+  const cols = columnFacts(rows, headerIndex)
+  const { content, candidates } = pickContent(cols, headerIndex >= 0)
+  return { content, candidates, name: pickName(cols, headerIndex >= 0, content) }
+}
+
+/** 內容欄定了（使用者自己選的也算）之後，檔名用哪一欄 */
+export function guessNameColumn(rows: readonly string[][], headerIndex: number, content: number): number {
+  return pickName(columnFacts(rows, headerIndex), headerIndex >= 0, content)
+}
+
+/** 有填東西的欄數（整欄空白的不算） */
+export function filledColumnCount(rows: readonly string[][], headerIndex: number): number {
+  return columnFacts(rows, headerIndex).filter(c => c.filled > 0).length
+}
+
+/* ======================================================================
+ * 換了一份資料，還是只改了幾個字
+ * ==================================================================== */
+
+/** 一列整理成比對用的字串；沒有那一列是空字串 */
+export function rowKey(cells: readonly string[] | null | undefined): string {
+  return (cells ?? []).map(c => c.trim()).join('\t').replace(/\t+$/, '')
+}
+
+/**
+ * 新舊兩份貼上的文字，是不是同一份改了一小塊（打錯字、補一列、刪一列）：頭尾一樣的部分佔短的那份一半以上。
+ * 整份換掉時頭尾對不上，欄位就要重新判斷。
+ */
+export function isSmallEdit(before: string, after: string): boolean {
+  const shorter = Math.min(before.length, after.length)
+  if (!shorter) return false
+  let head = 0
+  while (head < shorter && before[head] === after[head]) head += 1
+  let tail = 0
+  while (tail < shorter - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
+  return (head + tail) * 2 >= shorter
+}
+
+/* ======================================================================
+ * 要做成碼的內容看起來對不對
+ * ==================================================================== */
+
+export interface ContentReview {
+  /** words：多半是名稱或說明；mixed：多半是網址或編號，但有幾筆不是；ok：沒有要提醒的 */
+  level: 'ok' | 'words' | 'mixed'
+  /** mixed 時多半是什麼 */
+  main: 'link' | 'code'
+  /** 要提醒的那幾筆在清單裡的位置（0 起算） */
+  rows: number[]
+}
+
+/** header 是內容欄的欄名（沒有欄名列是 null）：欄名寫網址就逐筆看是不是網址，寫貨號就接受只有英文字母的 */
+export function reviewContent(values: readonly string[], header: string | null = null): ContentReview {
+  const kinds = values.map(cellKind)
+  const role = header === null ? 'unknown' : headerRole(header)
+  const isId = ['id', 'barcode', 'generic', 'serial', 'spot'].includes(role)
+  const words = kinds.flatMap((kind, i) => (isPlainWords(kind) && !isLetterCode(values[i]!) && !(isId && ONE_WORD.test(values[i]!.trim())) ? [i] : []))
+  const links = kinds.filter(k => k === 'link').length
+  const main = links > 0 && (role === 'link' || links * 2 >= kinds.length - words.length) ? 'link' : 'code'
+  // 欄名就寫網址時不說「看起來是名稱」，一律列出哪幾筆不是網址
+  if (words.length && words.length * 2 >= values.length && !(role === 'link' && main === 'link')) return { level: 'words', main, rows: words }
+  // 網址裡混了電話、編號，掃出來也打不開網頁
+  const rows = main === 'link' ? kinds.flatMap((kind, i) => (kind === 'link' ? [] : [i])) : words
+  return { level: rows.length ? 'mixed' : 'ok', main, rows }
+}

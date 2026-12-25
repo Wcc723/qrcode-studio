@@ -22,10 +22,11 @@ add('%', 'FGHIJKLMNOPQRSVW', ';<=>?[\\]^_{|}~@`')
  * 不能提擴充模式的讀法：/E7E6888 會變成 %7E6888。
  */
 const MOBILE_CARRIER = /^\/[0-9A-Z.+-]{7}$/
+export const isMobileCarrier = (text: string) => MOBILE_CARRIER.test(text)
 
 /** 用擴充模式讀的話是什麼；不像擴充模式（有一個符號後面不是定義過的字母）、或是手機條碼時回 null */
 export function code39FullAscii(text: string): string | null {
-  if (!/[$/+%]/.test(text) || MOBILE_CARRIER.test(text)) return null
+  if (!/[$/+%]/.test(text) || isMobileCarrier(text)) return null
   let out = ''
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!

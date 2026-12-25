@@ -99,7 +99,9 @@ async function run(browser, name, options) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const t = (id) => page.locator(`[data-test=${id}]`)
-  await page.goto(`${BASE}/scan/`)
+  await page.goto(`${BASE}/scan/`, { waitUntil: 'networkidle' })
+  // 頁面是預先產生的 HTML，程式接手之前選檔案不會有反應
+  await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__, null, { timeout: 30_000 })
   for (const [text, fullAscii] of CASES) {
     await page.locator('#scan-file-input').setInputFiles({ name: 'code39.png', mimeType: 'image/png', buffer: await code39(text) })
     // 同一頁連續掃，等到換成這一張的結果
@@ -126,7 +128,7 @@ await Promise.all((process.env.SCAN_PAGE_BROWSERS ?? 'chromium,webkit').split(',
       run(browser, `${engine} 手機`, { viewport: { width: 390, height: 664 }, hasTouch: true, ...(engine === 'chromium' ? { isMobile: true } : {}) }),
     ])
   } catch (e) {
-    check(`[${engine}] 跑完`, false, e.message.split('\n')[0])
+    check(`[${engine}] 跑完`, false, e.message.split('\n').slice(0, 3).join(' '))
   } finally {
     await browser.close()
   }

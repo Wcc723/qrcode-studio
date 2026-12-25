@@ -67,14 +67,31 @@ describe('BarcodeTool', () => {
     expect(n.text()).toContain('5449000000996')
   })
 
-  it('Code 39 含 $ / + % 時提醒有些掃描器會跟下一個字合在一起讀', async () => {
+  it('Code 39 的 $ / + % 後面接英文字母：不做，說明原因並建議 Code 128；換過去就做得出來', async () => {
     const w = mount(BarcodeTool)
     await w.find('[data-test="bc-radio-code39"]').setValue()
-    await type(w, 'A$E')
-    const n = w.find('[data-test="bc-notice"]')
-    expect(n.exists()).toBe(true)
-    expect(n.text()).toContain('跟下一個字合在一起讀')
-    expect(n.text()).not.toContain('ASCII')
+    await type(w, '112/A01')
+    expect(w.find('[data-test="bc-error"]').text()).toContain('「/A」做成 Code 39，有些掃描器會讀成別的字')
+    expect(w.find('[data-test="bc-svg"]').exists()).toBe(false)
+    expect(w.find('[data-test="dl-png"]').attributes('disabled')).toBeDefined()
+    await w.find('[data-test="bc-radio-code128"]').setValue()
+    expect(w.find('[data-test="bc-error"]').exists()).toBe(false)
+    expect(w.find('[data-test="bc-svg"]').html()).toContain('112/A01')
+  })
+
+  it('太長的內容不會被切短：擋下來，寫出超過幾個字', async () => {
+    const w = mount(BarcodeTool)
+    const long = `https://example.com/forms/${'a'.repeat(99)}`
+    for (const s of ['code128', 'ean13', 'ean8', 'code39', 'itf14']) {
+      await w.find(`[data-test="bc-radio-${s}"]`).setValue()
+      expect(w.find('[data-test="bc-value"]').attributes('maxlength'), s).toBeUndefined()
+    }
+    await w.find('[data-test="bc-radio-code128"]').setValue()
+    await type(w, long)
+    expect((w.find('[data-test="bc-value"]').element as HTMLInputElement).value).toBe(long)
+    expect(w.find('[data-test="bc-error"]').text()).toContain('目前有 125 個，超過 45 個')
+    expect(w.find('[data-test="bc-svg"]').exists()).toBe(false)
+    expect(w.find('[data-test="dl-png"]').attributes('disabled')).toBeDefined()
   })
 
   it('Code 39 小寫會轉大寫且不報錯', async () => {

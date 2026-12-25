@@ -1,0 +1,283 @@
+/**
+ * 欄位判斷。常見表格（繁中、英文）在 test/fixtures/batch/tables.json：答案由沒看過這支程式的人照
+ * 「網址 > 編號 > 請使用者選」標好，改規則時不要改答案去配合程式。每一題：
+ * - content：要做成碼的欄；'ask' 是分不出來、要請使用者選。alsoOk 是另外可以接受的答案
+ * - nameOk：可以當檔名的欄（-1 是流水號）
+ * - titles：欄名上面有幾列大標題
+ * - headerKept：欄名認不出來、當成資料的。多做一張在前 3 筆看得到，寧可多做，不要少做
+ */
+import { describe, it, expect } from 'vitest'
+import { parseClipboardTable } from './table'
+import {
+  cellKind, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, headerRole, isSmallEdit, reviewContent,
+} from './columns'
+import tables from '../../../test/fixtures/batch/tables.json'
+
+interface Question {
+  id: string; scene: string; header: boolean; titles: number; headerKept?: boolean; content: number | string; alsoOk: (number | string)[]; nameOk: number[]; rows: string[][]
+}
+const QUESTIONS = tables as Question[]
+
+describe('常見表格：選對要做成碼的那一欄，分不出來就請使用者選', () => {
+  it('題目夠多：至少 60 種，有繁中與英文、有欄名與沒欄名、答案在各種位置', () => {
+    expect(QUESTIONS.length).toBeGreaterThanOrEqual(60)
+    expect(new Set(QUESTIONS.map(q => q.id)).size).toBe(QUESTIONS.length)
+    expect(QUESTIONS.filter(q => !q.header).length).toBeGreaterThanOrEqual(20)
+    expect(QUESTIONS.filter(q => q.content === 'ask').length).toBeGreaterThanOrEqual(15)
+    expect(QUESTIONS.filter(q => q.content === 0).length).toBeGreaterThanOrEqual(10)
+    expect(QUESTIONS.filter(q => Number(q.content) > 0).length).toBeGreaterThanOrEqual(40)
+  })
+
+  it.each(QUESTIONS.map(q => [q.id, q.scene, q] as const))('%s %s', (_id, _scene, q) => {
+    const header = detectHeaderRow(q.rows).index
+    expect(header, '欄名列在哪一列').toBe(q.header && !q.headerKept ? q.titles : -1)
+    const guess = guessColumns(q.rows, header)
+    const got = guess.content < 0 ? 'ask' : guess.content
+    expect([q.content, ...q.alsoOk], '要做成碼的欄').toContain(got)
+    if (got !== 'ask') expect(q.nameOk, '檔名欄').toContain(guess.name)
+  })
+})
+
+describe('一格是什麼', () => {
+  it.each([
+    ['https://example.com/a', 'link'], ['www.example.com', 'link'], ['forms.gle/AbC12', 'link'], ['example.com.tw', 'link'],
+    ['WIFI:T:WPA;S:Cafe;P:12345678;;', 'link'], ['mailto:a@example.com', 'link'], ['line://ti/p/abc', 'link'],
+    ['TP-0001', 'code'], ['112/A01', 'code'], ['4710088331236', 'code'], ['0012', 'code'], ['01-02-03', 'code'], ['總務-0001', 'code'], ['北字第1140023號', 'code'], ['第 3 號', 'code'], ['A01（舊）', 'code'], ['E_2.01(rev)', 'code'], ['SN 12345', 'code'],
+    ['12', 'number'], ['1,200', 'number'], ['NT$350', 'number'], ['15%', 'number'], ['30 cm', 'number'], ['25.0339', 'number'],
+    ['2026/12/25', 'date'], ['114/03/15', 'date'], ['114年3月15日', 'date'], ['12/25/2026', 'date'], ['Dec 25, 2026', 'date'], ['14:30', 'date'],
+    ['0912-345-678', 'contact'], ['0912345678', 'contact'], ['(02)2771-1234', 'contact'], ['212-555-0100', 'contact'], ['a@example.com', 'contact'], ['192.168.1.10', 'contact'],
+    ['筆電', 'text'], ['會議室301', 'text'], ['Front office', 'text'], ['image.jpg', 'text'], ['Vue.js', 'text'],
+    ['', 'blank'], ['待補', 'placeholder'], ['N/A', 'placeholder'], ['-', 'placeholder'], ['是', 'flag'], ['Y', 'flag'],
+  ])('%s → %s', (value, kind) => { expect(cellKind(value)).toBe(kind) })
+})
+
+describe('一格欄名是什麼', () => {
+  it.each([
+    ['網址（必填）', 'link'], ['報名\n網址', 'link'], ['Product URL', 'link'], ['product_url', 'link'], ['圖片網址', 'image'], ['QR Code 內容', 'qr'],
+    ['財 產 編 號', 'id'], ['asset_tag', 'id'], ['itemCode', 'id'], ['SKU', 'id'], ['學號', 'id'], ['貨號', 'id'], ['Unit #', 'id'],
+    ['商品條碼', 'barcode'], ['EAN-13', 'barcode'], ['序號', 'generic'], ['No.', 'generic'], ['項次', 'index'], ['機身序號', 'serial'], ['桌號', 'spot'],
+    ['電話號碼', 'other'], ['部門代碼', 'other'], ['ZIP code', 'other'], ['型號', 'other'], ['統一編號', 'other'],
+    ['內容', 'content'], ['活動內容', 'note'], ['商品名稱', 'name'], ['Ocean', 'unknown'],
+  ])('%s → %s', (value, role) => { expect(headerRole(value)).toBe(role) })
+})
+
+describe('detectHeaderRow：第一列是不是欄名', () => {
+  it('認得的欄名（含「財產編號」這種帶前綴的）', () => {
+    expect(detectHeaderRow([['財產編號', '名稱'], ['TP-0001', '筆電']]).index).toBe(0)
+    expect(detectHeaderRow([['SKU', 'Name'], ['A-001', 'Pen']]).index).toBe(0)
+  })
+
+  it('前面有空白列時，欄名列是第一個不是空白的列', () => {
+    expect(detectHeaderRow([[''], ['網址'], ['https://example.com/1']]).index).toBe(1)
+  })
+
+  it('欄名不認得，但底下都是編號或網址、第一格是沒有數字的文字', () => {
+    expect(detectHeaderRow([['掃了會開啟'], ['https://example.com/a'], ['https://example.com/b']]).index).toBe(0)
+  })
+
+  it('第一列就是資料', () => {
+    expect(detectHeaderRow([['TP-0001', '筆電'], ['TP-0002', '投影機']]).index).toBe(-1)
+    expect(detectHeaderRow([['https://example.com/1'], ['https://example.com/2']]).index).toBe(-1)
+  })
+
+  it('資料列裡的「總務單位」「資訊部門」不會被當成欄名', () => {
+    expect(detectHeaderRow([['桌子', '總務單位'], ['椅子', '資訊部門']]).index).toBe(-1)
+  })
+
+  it('EAN、GTIN 這類條碼欄名也認得', () => {
+    expect(detectHeaderRow([['EAN-13', '品名'], ['4710088331236', '綠茶']]).index).toBe(0)
+    expect(detectHeaderRow([['GTIN', 'Name'], ['4710088331236', 'Tea']]).index).toBe(0)
+  })
+
+  it('第一列有網址就是資料；看起來跟底下同一種東西也是資料', () => {
+    const tail = Array.from({ length: 12 }, (_, i) => [String(i + 1), `https://example.com/t/${i + 1}`])
+    expect(detectHeaderRow([['吧台', 'https://example.com/t/bar'], ...tail]).index).toBe(-1)
+    expect(detectHeaderRow([['大廳', 'L-00'], ['1F', 'L-01'], ['2F', 'L-02'], ['3F', 'L-03']]).index).toBe(-1)
+    // 真的有欄名的照舊認得
+    expect(detectHeaderRow([['桌號', '點餐頁'], ...tail])).toEqual({ index: 0, sure: true })
+  })
+
+  it('上面有大標題：欄名是底下那一列，標題底下沒有欄名就不算', () => {
+    const list = [['財產編號', '品名'], ['F-001', '會議桌'], ['F-002', '辦公椅']]
+    expect(detectHeaderRow([['114 年度財產清冊', ''], ...list])).toEqual({ index: 1, sure: true })
+    expect(detectHeaderRow([['114 年度財產清冊', ''], ['', ''], ['總務處製表', ''], ...list])).toEqual({ index: 3, sure: true })
+    expect(detectHeaderRow([['', '主桌'], ['A1', '王小明'], ['A2', '李小華']]).index).toBe(-1)
+  })
+
+  it('一句話裡夾著網址的第一列是資料', () => {
+    expect(detectHeaderRow([['水費', '繳費：https://pay.example.com/water'], ['電費', 'https://pay.example.com/power'], ['瓦斯', 'https://pay.example.com/gas']]).index).toBe(-1)
+  })
+
+  it('只有一欄：底下是數字時當成資料；底下是編號時當成欄名，但標明不確定', () => {
+    expect(detectHeaderRow([['主桌'], ...Array.from({ length: 12 }, (_, i) => [String(i + 1)])]).index).toBe(-1)
+    expect(detectHeaderRow([['外帶'], ['A1'], ['A2'], ['A3']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['財產編號'], ['TP-0001'], ['TP-0002']])).toEqual({ index: 0, sure: true })
+  })
+
+  it('名單的欄名也認得', () => {
+    expect(detectHeaderRow([['姓名', '班級'], ['王小明', '三年一班'], ['李小華', '三年二班']]).index).toBe(0)
+  })
+
+  it('只有一列時不算有欄名', () => {
+    expect(detectHeaderRow([['財產編號']]).index).toBe(-1)
+  })
+})
+
+describe('guessColumns：預設的內容欄與檔名欄', () => {
+  it('有「網址」欄就拿它做內容，檔名用「編號」欄', () => {
+    const rows = [['編號', '名稱', '網址'], ['A1', '櫻花', 'https://example.com/tree/a1']]
+    expect(guessColumns(rows, 0)).toMatchObject({ content: 2, name: 0 })
+  })
+
+  it('沒有欄名時，值多半是網址的那一欄做內容，檔名用另一欄', () => {
+    const rows = [['A1', 'https://example.com/1'], ['A2', 'https://example.com/2']]
+    expect(guessColumns(rows, -1)).toMatchObject({ content: 1, name: 0 })
+  })
+
+  it('內容不是網址就用內容本身當檔名', () => {
+    expect(guessColumns([['TP-0001'], ['TP-0002']], -1)).toMatchObject({ content: 0, name: 0 })
+    expect(guessColumns([['財產編號', '名稱'], ['TP-0001', '筆電']], 0)).toMatchObject({ content: 0, name: 0 })
+  })
+
+  it('欄名是「條碼」「EAN」的那一欄做內容，檔名用「編號」欄', () => {
+    expect(guessColumns([['編號', '條碼'], ['A1', '4710088331236']], 0)).toMatchObject({ content: 1, name: 0 })
+    expect(guessColumns([['品名', '商品條碼', '貨號'], ['綠茶', '4710088331236', 'G-01']], 0)).toMatchObject({ content: 1, name: 2 })
+    expect(guessColumns([['Item code', 'EAN-13'], ['A1', '4710088331236']], 0)).toMatchObject({ content: 1, name: 0 })
+    expect(guessColumns([['Name', 'Barcode'], ['Tea', '4710088331236']], 0)).toMatchObject({ content: 1, name: 1 })
+    expect(guessColumns([['Barcode', 'ItemCode'], ['4710088331236', 'G-01']], 0)).toMatchObject({ content: 0, name: 1 })
+  })
+
+  it('同時有網址欄與條碼欄時，網址欄做內容', () => {
+    expect(guessColumns([['條碼', '網址'], ['4710088331236', 'https://example.com/p/1']], 0)).toMatchObject({ content: 1, name: 0 })
+  })
+
+  it('欄名裡的 ocean、mean 不會被當成 EAN', () => {
+    expect(guessColumns([['編號', 'Ocean'], ['A1', 'Pacific']], 0)).toMatchObject({ content: 0, name: 0 })
+  })
+
+  it('只有一欄網址時用流水號', () => {
+    expect(guessColumns([['https://example.com/1'], ['https://example.com/2']], -1)).toMatchObject({ content: 0, name: -1 })
+  })
+})
+
+describe('看值，不只看欄名', () => {
+  it('欄名寫網址，值大多不是：請使用者選，不當成網址欄', () => {
+    const rows = [['點位', '名稱', '網址'], ['N01', '老榕樹', '同上'], ['N02', '古井', '請洽服務台'], ['N03', '石板路', 'https://tour.example.org/n03']]
+    expect(guessColumns(rows, 0)).toMatchObject({ content: -1, candidates: [2, 0] })
+  })
+  it('「QR Code」欄寫的是已印、未印：不當成內容', () => {
+    expect(guessColumns([['攤位名稱', 'QR Code'], ['闖關', '已印'], ['氣球', '未印'], ['飲料', '已印']], 0).content).toBe(-1)
+  })
+  it('網址夾在一句話裡：整句做成碼打不開，請使用者選', () => {
+    expect(guessColumns([['課程', '報名方式'], ['游泳', '請到 https://rec.example.org/swim 報名'], ['桌球', '線上報名：https://rec.example.org/pp']], 0)).toMatchObject({ content: -1, candidates: [1] })
+  })
+  it('編號與名稱的欄名對調了：選真的是編號的那一欄', () => {
+    expect(guessColumns([['Asset ID', 'Asset Name'], ['Label printer', 'PRN-2207'], ['Pallet scale', 'SCL-0319']], 0).content).toBe(1)
+  })
+  it('兩欄都像這一筆的編號：請使用者選', () => {
+    expect(guessColumns([['報名編號', '姓名', '報到碼'], ['R26120041', '王小明', '7KQ2M9XD'], ['R26120042', '林佳蓉', 'P4TW8HRC']], 0)).toMatchObject({ content: -1, candidates: [0, 2] })
+  })
+})
+
+describe('分不出來就不選', () => {
+  it('回傳同樣有可能的那幾欄，給畫面列出來', () => {
+    const links = [['店名', '官網', '粉絲專頁'], ['中山店', 'https://a.example/1', 'https://b.example/1'], ['信義店', 'https://a.example/2', 'https://b.example/2']]
+    expect(guessColumns(links, 0)).toEqual({ content: -1, candidates: [1, 2], name: -1 })
+    expect(guessColumns([['姓名', '部門'], ['王小明', '業務'], ['李小華', '會計']], 0)).toEqual({ content: -1, candidates: [], name: -1 })
+  })
+
+  it('使用者自己選了內容欄之後，檔名欄跟著重新判斷', () => {
+    const rows = [['店名', '官網', '粉絲專頁'], ['中山店', 'https://a.example/1', 'https://b.example/1'], ['信義店', 'https://a.example/2', 'https://b.example/2']]
+    expect(guessNameColumn(rows, 0, 2)).toBe(0)
+    expect(guessNameColumn(rows, 0, 0)).toBe(0)
+  })
+
+  it('整欄空白的不算一欄', () => {
+    expect(filledColumnCount([['編號', '名稱', '', '備註'], ['A1', '筆電', '', ''], ['A2', '投影機', '', '']], 0)).toBe(2)
+  })
+})
+
+describe('換了一份資料，還是只改了幾個字', () => {
+  const list = '名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002'
+  it('改一個字、補一列、刪一列都是同一份', () => {
+    expect(isSmallEdit(list, list.replace('筆電', '筆記型電腦'))).toBe(true)
+    expect(isSmallEdit(list, `${list}\n螢幕\tTP-0003`)).toBe(true)
+    expect(isSmallEdit(list, '名稱\t財產編號\n投影機\tTP-0002')).toBe(true)
+  })
+  it('整份換掉不是', () => {
+    expect(isSmallEdit('官網\thttps://example.com/a\n粉專\thttps://example.com/b', 'https://example.com/c\t門市一\nhttps://example.com/d\t門市二')).toBe(false)
+    expect(isSmallEdit('', list)).toBe(false)
+  })
+  it('第一列的比對不管多餘的空白與結尾的空欄', () => {
+    expect(rowKey([' 名稱 ', '財產編號', ''])).toBe(rowKey(['名稱', '財產編號']))
+  })
+})
+
+describe('要做成碼的內容看起來對不對', () => {
+  it('多半是名稱、混了幾筆不一樣的、沒有問題', () => {
+    expect(reviewContent(['筆電', '投影機', '螢幕'])).toMatchObject({ level: 'words', rows: [0, 1, 2] })
+    expect(reviewContent(['https://example.com/1', '待補', 'https://example.com/3'])).toEqual({ level: 'mixed', main: 'link', rows: [1] })
+    expect(reviewContent(['TP-0001', '合計', 'TP-0003'])).toEqual({ level: 'mixed', main: 'code', rows: [1] })
+    expect(reviewContent(['TP-0001', '0912-345-678', 'https://example.com/3', '12'])).toMatchObject({ level: 'ok' })
+  })
+})
+
+describe('貼上的文字 → 欄位（跟畫面同一條路）', () => {
+  it.each([
+    ['名稱\t財產編號\r\n筆電\tTP-0001\r\n投影機\tTP-0002\r\n', 1, 1],
+    ['活動名稱\t活動內容\t報名網址\r\n插花\t認識花材\thttps://example.com/e/1\r\n烘焙\t做餅乾\thttps://example.com/e/2\r\n', 2, 0],
+    ['網址\t名稱\nhttps://example.com/c\t門市一\nhttps://example.com/d\t門市二', 0, 1],
+  ])('%#', (text, content, name) => {
+    const { rows } = parseClipboardTable(text)
+    expect(guessColumns(rows, detectHeaderRow(rows).index)).toMatchObject({ content, name })
+  })
+})
+
+describe('審查找到的清單', () => {
+  const guess = (rows: string[][]) => guessColumns(rows, detectHeaderRow(rows).index).content
+  it('貨號只有英文字母，品名反而帶數字：照欄名選貨號', () => {
+    expect(guess([['品名', '貨號'], ['PS5', 'SONY-A'], ['PS4', 'SONY-B']])).toBe(1)
+    expect(guess([['Product Name', 'SKU'], ['PS5', 'SONY-A'], ['PS4', 'SONY-B']])).toBe(1)
+    // 真的對調的照舊看值
+    expect(guess([['編號', '名稱'], ['會議桌', 'F-001'], ['辦公椅', 'F-002']])).toBe(1)
+  })
+  it.each([
+    [[['門市', 'A01'], ['網路', 'A02'], ['電話', 'A03']]], [[['Store', 'A01'], ['Online', 'A02'], ['Phone', 'A03']]], [[['A01', '門市'], ['A02', '網路'], ['A03', '電話']]],
+  ])('沒貼欄名、第一筆剛好是「門市」：第一列是資料 %#', (rows) => { expect(detectHeaderRow(rows).index).toBe(-1) })
+  it('欄名列裡有數字：認得的欄名比較多就是欄名', () => {
+    expect(detectHeaderRow([['品名', '貨號', '2025'], ['筆', 'A01', '30'], ['紙', 'A02', '40']])).toEqual({ index: 0, sure: true })
+    expect(detectHeaderRow([['產品', '貨號', 'A4'], ['筆', 'A01', 'B5'], ['紙', 'A02', 'B4']])).toMatchObject({ index: 0, sure: false })
+  })
+  it('只有一欄、上面有大標題：標題和欄名都不是資料', () => {
+    expect(detectHeaderRow([['114 年度財產清冊'], ['財產編號'], ['A01'], ['A02']])).toEqual({ index: 1, sure: true })
+    expect(detectHeaderRow([['A00'], ['編號'], ['A01'], ['A02']]).index).not.toBe(1)
+    expect(detectHeaderRow([['茶'], ['活動'], ['咖啡'], ['餅乾']]).index).not.toBe(1)
+  })
+  it('網址裡混了電話、編號也要提醒', () => {
+    expect(reviewContent(['https://a.tw', '0912345678'])).toEqual({ level: 'mixed', main: 'link', rows: [1] })
+    expect(reviewContent(['https://a.tw', 'https://b.tw', '12345'])).toEqual({ level: 'mixed', main: 'link', rows: [2] })
+    expect(reviewContent(['A01', '0912345678']).level).toBe('ok')
+  })
+  it('貨號小寫、大小寫混用', () => {
+    expect(guess([['品名', '貨號'], ['PS5', 'sony-a'], ['PS4', 'sony-b']])).toBe(1)
+    expect(guess([['品名', '貨號'], ['PS5', 'Sony-A'], ['PS4', 'Sony-B']])).toBe(1)
+    // 說不準就問
+    expect(guessColumns([['品名', '貨號'], ['PS5', 'SonyA'], ['PS4', 'SonyB']], 0)).toMatchObject({ content: -1, candidates: [0, 1] })
+  })
+  it('貨號只有英文字母不算名稱；欄名寫網址就逐筆看是不是網址', () => {
+    expect(reviewContent(['SONY-A', 'SONY-B'], '貨號').level).toBe('ok')
+    expect(reviewContent(['SonyA', 'ABC'], '貨號').level).toBe('ok')
+    expect(reviewContent(['Laptop', 'Monitor'], 'Name').level).toBe('words')
+    expect(reviewContent(['https://a.tw', '0912345678', '0912345679'], '網址')).toEqual({ level: 'mixed', main: 'link', rows: [1, 2] })
+    expect(reviewContent(['https://a.tw', '待補', '0912345678'], '網址')).toEqual({ level: 'mixed', main: 'link', rows: [1, 2] })
+    expect(reviewContent(['https://a.tw', '待補', '待補', '0912345678'], '網址')).toEqual({ level: 'mixed', main: 'link', rows: [1, 2, 3] })
+  })
+  it('學號這種只會是欄名的字，只有一列資料也是欄名（標明不確定）', () => {
+    expect(detectHeaderRow([['學號', 'A01'], ['王', 'A02']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['EAN-13'], ['4710088331236'], ['4710088331243']])).toEqual({ index: 0, sure: true })
+  })
+  it('只有一欄：說不準是標題和欄名就全部當成資料；短數字的學號認得', () => {
+    expect(detectHeaderRow([['台北'], ['門市'], ['A01'], ['A02']]).index).toBe(-1)
+    expect(detectHeaderRow([['清冊'], ['學號'], ['12345'], ['12346']])).toEqual({ index: 1, sure: true })
+  })
+})

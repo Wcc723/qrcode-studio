@@ -19,13 +19,13 @@ const t = barcodeCopy[useLocale().value]
     <!-- 隱含 label 包住 input，與 WifiInput／UrlInput 同一種寫法。不用 placeholder 當標籤。 -->
     <label class="block">
       <span class="text-sm text-muted">{{ t.value }}</span>
+      <!-- 不設 maxlength：瀏覽器會把貼上的內容默默切短，照樣做出內容不完整的條碼。太長由檢查擋下來說明 -->
       <input
         :value="modelValue" data-test="bc-value"
         class="input-base mt-1 font-mono tabular-nums"
         type="text"
         :inputmode="meta.numericOnly ? 'numeric' : 'text'"
         :placeholder="meta.placeholder"
-        :maxlength="meta.maxLen"
         :aria-invalid="!!error"
         aria-describedby="bc-hint bc-status"
         autocomplete="off" autocapitalize="off" spellcheck="false"

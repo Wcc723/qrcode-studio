@@ -5,9 +5,10 @@
  * 的映射，一維條碼不是 QR payload，只做 export *。
  */
 import type { Locale } from '../i18n/locale'
+import { isMobileCarrier } from './code39'
 
 export type BarcodeSymbology = 'code128' | 'ean13' | 'ean8' | 'code39' | 'itf14'
-export type BarcodeErrorCode = 'empty' | 'length' | 'charset' | 'checkDigit' | 'code39Star'
+export type BarcodeErrorCode = 'empty' | 'length' | 'charset' | 'checkDigit' | 'code39Star' | 'code39Pair'
 
 export interface BarcodeValidation {
   ok: boolean
@@ -19,12 +20,12 @@ export interface BarcodeValidation {
 
 // 43 個字元，順序即 mod-43 權值。* 是起始／結束符號，不是資料字元，故不在其中。
 export const CODE39_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%'
-// Code 39 把 $ / + % 當成 Full ASCII 的 shift 字元：掃描器可能把「$E」讀成
-// 控制字元 ENQ、「+G」讀成小寫 g。以獨立的 ZXing 解碼器實測確認過這個行為
-// （ZXing 自家編碼器產出的圖也是同樣結果），所以這不是 bug 而是 Code 39 的規範，
-// 但使用者一定會踩到，必須先講。這些仍是合法的 Code 39，只提醒、不擋下載；
-// 條碼產生器（useBarcode）與批次產生（useBatch）共用這一份。
-export const CODE39_SHIFT_CHARS = /[$/+%]/
+// Code 39 的 $ / + % 後面緊接英文字母時有兩種讀法：標準模式照字面讀，擴充模式（Full ASCII，用兩個字表示
+// 小寫與其他符號）合成一個字，「/A」讀成「!」、「+G」讀成「g」。條碼上沒有記號說是哪一種，要看掃描器怎麼設定，
+// 所以做出來不保證讀得回原樣，直接擋下、請人改用 Code 128。後面接數字、空白、其他符號或結尾的沒有這個問題
+// （43 個字全部配對過，readback.test.ts 鎖著）。
+// 例外：電子發票的手機條碼（/ 加 7 碼）規定用 Code 39，店家的掃描器照字面讀，改成別的碼制反而不能用。
+const CODE39_PAIR = /[$/+%][A-Z]/
 // 實務上限，非標準限制：0.25mm X 尺寸下 48 字元已達約 200mm 寬。
 export const CODE39_MAX_LENGTH = 48
 // 同上，80 字元約 229mm。
@@ -38,6 +39,7 @@ interface BarcodeMessages {
   gtinLength: (name: string, dataLen: number, actual: number) => string
   checkDigit: (name: string, dataLen: number, expected: string, actual: string) => string
   code39Star: string
+  code39Pair: (pair: string) => string
   code39Charset: (bad: string) => string
   code39Length: (actual: number) => string
   code128Charset: (bad: string) => string
@@ -58,9 +60,10 @@ const MESSAGES: Record<Locale, BarcodeMessages> = {
       `檢查碼不符。${name} 前 ${dataLen} 位算出的檢查碼應該是 ${expected}，你輸入的是 ${actual}。請確認號碼，或只輸入前 ${dataLen} 位讓工具自動補。`,
     code39Star: '* 是 Code 39 頭尾自動加上的記號，不能出現在內容裡。請移除 *，或改成成對的 *內容* 形式。',
     code39Charset: bad => `Code 39 只支援數字、大寫英文與 - . $ / + % 和半形空白。不支援的字元：${bad}。`,
-    code39Length: actual => `Code 39 最多 ${CODE39_MAX_LENGTH} 個字元，目前有 ${actual} 個。請縮短內容，或改用 Code 128。`,
+    code39Pair: pair => `「${pair}」做成 Code 39，有些掃描器會讀成別的字（$ / + % 後面緊接英文字母時）。請改用 Code 128，內容不用改。`,
+    code39Length: actual => `Code 39 最多 ${CODE39_MAX_LENGTH} 個字元，目前有 ${actual} 個，超過 ${actual - CODE39_MAX_LENGTH} 個。請縮短內容，或改用 Code 128。`,
     code128Charset: bad => `Code 128 只能放英文、數字與鍵盤上的半形符號。不支援的字元：${bad}。中文或全形符號請改用 QR Code。`,
-    code128Length: actual => `Code 128 最多 ${CODE128_MAX_LENGTH} 個字元，目前有 ${actual} 個。請縮短內容，太寬的條碼不容易掃描。`,
+    code128Length: actual => `Code 128 最多 ${CODE128_MAX_LENGTH} 個字元，目前有 ${actual} 個，超過 ${actual - CODE128_MAX_LENGTH} 個。請縮短內容，太寬的條碼不容易掃描；長網址請改用 QR Code。`,
   },
   en: {
     empty: 'Enter the barcode content.',
@@ -75,9 +78,10 @@ const MESSAGES: Record<Locale, BarcodeMessages> = {
       `The check digit does not match. From the first ${dataLen} digits, the ${name} check digit should be ${expected}, not ${actual}. Check the number, or enter just the first ${dataLen} digits and let the tool add it.`,
     code39Star: '* marks the start and end of every Code 39 barcode and is added automatically, so it cannot appear in the content. Remove it, or wrap the whole content as *CONTENT*.',
     code39Charset: bad => `Code 39 takes only numbers, capital letters, - . $ / + % and spaces. Not allowed: ${bad}.`,
-    code39Length: actual => `Code 39 holds up to ${CODE39_MAX_LENGTH} characters, and this has ${actual}. Shorten it or switch to Code 128.`,
+    code39Pair: pair => `Some scanners read "${pair}" in a Code 39 barcode as a different character ($ / + % right before a letter). Use Code 128 instead. The content can stay the same.`,
+    code39Length: actual => `Code 39 holds up to ${CODE39_MAX_LENGTH} characters, and this has ${actual} (${actual - CODE39_MAX_LENGTH} too many). Shorten it or switch to Code 128.`,
     code128Charset: bad => `Code 128 takes letters, numbers and keyboard symbols only. Not allowed: ${bad}. For anything else, use a QR code.`,
-    code128Length: actual => `Code 128 holds up to ${CODE128_MAX_LENGTH} characters, and this has ${actual}. Shorten it: very wide barcodes are hard to scan.`,
+    code128Length: actual => `Code 128 holds up to ${CODE128_MAX_LENGTH} characters, and this has ${actual} (${actual - CODE128_MAX_LENGTH} too many). Shorten it, because very wide barcodes are hard to scan. For a long link, use a QR code.`,
   },
 }
 
@@ -174,6 +178,8 @@ function validateCode39(raw: string, m: BarcodeMessages): BarcodeValidation {
   if (bad.length) return fail('charset', m.code39Charset(listBad(bad, m)))
 
   if (value.length > CODE39_MAX_LENGTH) return fail('length', m.code39Length(value.length))
+  const pair = CODE39_PAIR.exec(value)
+  if (pair && !isMobileCarrier(value)) return fail('code39Pair', m.code39Pair(pair[0]))
   return pass(value, false)
 }
 
@@ -195,7 +201,7 @@ function validateCode128(raw: string, m: BarcodeMessages): BarcodeValidation {
 }
 
 /**
- * 驗證順序固定：empty → code39Star → charset → length → checkDigit。
+ * 驗證順序固定：empty → code39Star → charset → length → code39Pair／checkDigit。
  * 不可調換：ABCDEFGHIJKL 應報「只能輸入數字」而不是長度；54490000O996
  * 應指出把 0 打成字母 O，那是最高頻的真實輸入錯誤。
  */

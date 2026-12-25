@@ -11,7 +11,8 @@ import { applyTemplate, checkTemplate, templateToken } from './template'
 import { checkRows } from './rows'
 import { PRINT_FONTS_EN, printFontsFor } from './printFonts'
 import { validateBarcode } from '../validateBarcode'
-import { detectHeaderRow, guessColumns, parseClipboardTable } from './table'
+import { parseClipboardTable } from './table'
+import { detectHeaderRow, guessColumns } from './columns'
 import { batchCopy } from './copy'
 
 const PT = 25.4 / 72
@@ -200,9 +201,9 @@ describe('英文的錯誤訊息', () => {
     expect(validateBarcode('ean13', '4710088331237', 'en').error).toBe('The check digit does not match. From the first 12 digits, the EAN-13 check digit should be 6, not 7. Check the number, or enter just the first 12 digits and let the tool add it.')
     expect(validateBarcode('code39', 'A*B', 'en').code).toBe('code39Star')
     expect(validateBarcode('code39', 'a#b', 'en').error).toBe('Code 39 takes only numbers, capital letters, - . $ / + % and spaces. Not allowed: "#".')
-    expect(validateBarcode('code39', 'A'.repeat(49), 'en').error).toBe('Code 39 holds up to 48 characters, and this has 49. Shorten it or switch to Code 128.')
+    expect(validateBarcode('code39', 'A'.repeat(49), 'en').error).toBe('Code 39 holds up to 48 characters, and this has 49 (1 too many). Shorten it or switch to Code 128.')
     expect(validateBarcode('code128', 'é1ñ2ü3ø', 'en').error).toBe('Code 128 takes letters, numbers and keyboard symbols only. Not allowed: "é", "ñ", "ü" (4 in total). For anything else, use a QR code.')
-    expect(validateBarcode('code128', 'A'.repeat(81), 'en').error).toBe('Code 128 holds up to 80 characters, and this has 81. Shorten it: very wide barcodes are hard to scan.')
+    expect(validateBarcode('code128', 'A'.repeat(81), 'en').error).toBe('Code 128 holds up to 80 characters, and this has 81 (1 too many). Shorten it, because very wide barcodes are hard to scan. For a long link, use a QR code.')
     expect(validateBarcode('ean13', '123').error).toBe('EAN-13 需要 12 位數字（工具會自動補上檢查碼）或 13 位完整條碼。目前有 3 位。')
     expect(validateBarcode('ean13', '4710088331236', 'en')).toEqual(validateBarcode('ean13', '4710088331236'))
   })
@@ -230,7 +231,7 @@ describe('英文的欄名', () => {
   })
   it('網址欄做成碼時，Asset tag 那一欄當檔名', () => {
     const r = rows('Link\tAsset tag\nhttps://x.example/1\tA-1\nhttps://x.example/2\tA-2')
-    expect(guessColumns(r, 0)).toEqual({ content: 0, name: 1 })
+    expect(guessColumns(r, 0)).toMatchObject({ content: 0, name: 1 })
   })
   it('資料列裡剛好是單字的值不會被當成欄名（只看第一列）', () => {
     expect(detectHeaderRow(rows('Laptop\tRoom 204\nProjector\tRoom 105')).index).toBe(-1)

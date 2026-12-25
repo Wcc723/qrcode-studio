@@ -198,13 +198,20 @@ describe('批次產生的「?」', () => {
     expectVisible(w, '有 1 列要先修正')
   })
 
-  it('Code 39 含 $ / + % 的提醒看得到（跟條碼產生器同一條）', async () => {
+  it('Code 39 做不到的內容、分不出哪一欄、選到名稱欄、第一列沒有做成碼，都看得到', async () => {
     const w = mount(BatchTool, opts)
-    await w.find('[data-test="batch-sym-code39"]').setValue(true)
-    await w.find('[data-test="batch-paste"]').setValue('TP-0001\nA/B')
+    const paste = async (text: string) => { await w.find('[data-test="batch-paste"]').setValue(text); await flushPromises() }
+    await paste('姓名\t部門\n王小明\t業務\n李小華\t會計')
+    expectVisible(w, '看不出哪一欄要做成碼')
+    await w.find('[data-test="batch-content-col"]').setValue('0')
     await flushPromises()
-    expectVisible(w, '有 1 筆內容含 $ / + % 這幾個符號')
-    expectVisible(w, '有些掃描器會把它們跟下一個字合在一起讀')
+    expectVisible(w, '要做成碼的內容看起來是名稱（例如「王小明」）')
+    expectVisible(w, '前 2 張的檔名與掃出來的內容')
+    await paste('外帶\nA1\nA2')
+    expectVisible(w, '第 1 列「外帶」當成欄名，沒有做成碼。')
+    await w.find('[data-test="batch-sym-code39"]').setValue(true)
+    await paste('TP-0001\nA/B')
+    expectVisible(w, '「/B」做成 Code 39，有些掃描器會讀成別的字')
   })
 })
 

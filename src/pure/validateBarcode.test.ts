@@ -162,13 +162,28 @@ describe('validateBarcode / code39', () => {
   it('含半形空白通過：HELLO WORLD', () => { expect(validateBarcode('code39', 'HELLO WORLD')).toEqual(ok('HELLO WORLD')) })
   it('小寫自動轉大寫：abc-123 → ABC-123', () => { expect(validateBarcode('code39', 'abc-123')).toEqual(ok('ABC-123')) })
   it('小寫混空白與點：a-b c.d → A-B C.D', () => { expect(validateBarcode('code39', 'a-b c.d')).toEqual(ok('A-B C.D')) })
-  it('7 個合法符號全用上：A B-C.D$E/F+G%H', () => { expect(validateBarcode('code39', 'A B-C.D$E/F+G%H')).toEqual(ok('A B-C.D$E/F+G%H')) })
+  it('7 個合法符號全用上：A B-C.D$1/2+3%', () => { expect(validateBarcode('code39', 'A B-C.D$1/2+3%')).toEqual(ok('A B-C.D$1/2+3%')) })
+  it.each(['112/A01', 'TP+G01', 'AB$E1', 'X%U', 'a/b'])('$ / + % 後面緊接英文字母：掃描器可能讀成別的字，擋下來建議 Code 128（%s）', (value) => {
+    const v = validateBarcode('code39', value)
+    expect(v.code).toBe('code39Pair')
+    expect(v.error).toContain(value.toUpperCase().match(/[$/+%][A-Z]/)![0])
+    expect(v.error).toContain('請改用 Code 128')
+    expect(validateBarcode('code39', value, 'en').error).toContain('Use Code 128 instead')
+    expect(validateBarcode('code128', value).ok).toBe(true)
+  })
+  it.each(['/E7E6888', '/ABCDEFG', '/A+B-C.1'])('電子發票的手機條碼（/ 加 7 碼）規定用 Code 39，照做（%s）', (value) => {
+    expect(validateBarcode('code39', value)).toEqual(ok(value))
+    expect(validateBarcode('code39', `${value}9`).ok).toBe(false)
+  })
+  it.each(['1/2', 'NT$500', '50%', '+886-2', 'A/ B', 'A-1/'])('後面接數字、空白、其他符號或結尾的照做（%s）', (value) => {
+    expect(validateBarcode('code39', value)).toEqual(ok(value))
+  })
   it('成對的 * 視為起始／結束符號並剝除：*ABC-1234* → ABC-1234', () => { expect(validateBarcode('code39', '*ABC-1234*')).toEqual(ok('ABC-1234')) })
   it('前後空白會被去掉：「  ABC  」→ ABC', () => { expect(validateBarcode('code39', '  ABC  ')).toEqual(ok('ABC')) })
   it('剛好 48 字元通過', () => { expect(validateBarcode('code39', 'A'.repeat(48))).toEqual(ok('A'.repeat(48))) })
   it('49 字元報長度錯', () => {
     expect(validateBarcode('code39', 'A'.repeat(49))).toEqual(err('length',
-      'Code 39 最多 48 個字元，目前有 49 個。請縮短內容，或改用 Code 128。'))
+      'Code 39 最多 48 個字元，目前有 49 個，超過 1 個。請縮短內容，或改用 Code 128。'))
   })
   it('內容中間夾 * 報專屬錯誤：A*B', () => {
     expect(validateBarcode('code39', 'A*B')).toEqual(err('code39Star',
@@ -207,7 +222,7 @@ describe('validateBarcode / code128', () => {
   it('剛好 80 字元通過', () => { expect(validateBarcode('code128', 'a'.repeat(80))).toEqual(ok('a'.repeat(80))) })
   it('81 字元報長度錯', () => {
     expect(validateBarcode('code128', 'a'.repeat(81))).toEqual(err('length',
-      'Code 128 最多 80 個字元，目前有 81 個。請縮短內容，太寬的條碼不容易掃描。'))
+      'Code 128 最多 80 個字元，目前有 81 個，超過 1 個。請縮短內容，太寬的條碼不容易掃描；長網址請改用 QR Code。'))
   })
   it('中文報字元錯並建議改用 QR Code', () => {
     expect(validateBarcode('code128', '中文')).toEqual(err('charset',

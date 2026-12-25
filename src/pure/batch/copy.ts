@@ -47,7 +47,7 @@ export interface BatchCopy {
   input: {
     title: string; modeName: string; mode: string; modeHelp: HelpItem[]
     pasteLabel: string; pastePlaceholder: string; pasteHint: string
-    hasHeader: string; contentCol: string; nameCol: string; serial: string
+    hasHeader: string; contentCol: string; contentColAsk: string; nameCol: string; serial: string
     linesLabel: string; linesPlaceholder: string; linesHint: string; linesTab: string
     fileName: string; useLine: string
     prefix: string; suffix: string; suffixPlaceholder: string; start: string; step: string
@@ -80,7 +80,21 @@ export interface BatchCopy {
     sep: string
     appended: (n: number, digits: number) => string
     storeCode: string
-    code39Shift: (n: number) => string
+    /** 貼了幾列、會做幾張，後面接原因。waiting：有問題的列修好之前整批先不做 */
+    count: (total: number, made: number, u: LineUnit, waiting: boolean) => string
+    countHeader: (line: number, text: string) => string
+    countTitle: (n: number) => string
+    countBlank: (n: number, u: LineUnit) => string
+    countFailed: (n: number, u: LineUnit) => string
+    countSep: string
+    countEnd: string
+    headerUnsure: (line: number, text: string) => string
+    keepFirstRow: string
+    firstItems: (n: number) => string
+    firstItemsLabel: (n: number) => string
+    firstContent: string
+    words: (sample: string) => string
+    mixed: (main: 'link' | 'code', lines: number[], more: number, u: LineUnit) => string
     issueLine: (line: number, u: LineUnit) => string
     quote: [string, string]
     issueSep: string
@@ -107,6 +121,9 @@ export interface BatchCopy {
   state: {
     columnHead: (letter: string, head: string) => string
     columnSample: (letter: string, sample: string) => string
+    /** 欄名列的字怎麼隔開 */
+    headerSep: string
+    askColumn: (candidates: string[]) => string
     tooMany: (max: number, n: string) => string
     tooManyTruncated: (max: number) => string
     emptySequence: string
@@ -141,6 +158,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       pasteHint: '欄與欄之間是 Tab（直接從試算表複製就是），儲存格裡有換行也沒關係。',
       hasHeader: '第一列是欄名（不做成碼）',
       contentCol: '內容欄（做成碼的那一欄）',
+      contentColAsk: '請選一欄',
       nameCol: '檔名欄',
       serial: '流水號（001、002…）',
       linesLabel: '一行一筆',
@@ -220,7 +238,20 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       sep: '、',
       appended: (n, digits) => `${formatCount(n)} 筆只有 ${digits} 位，已自動補上檢查碼，下面的預覽與檔名都是補好的完整號碼。`,
       storeCode: '20 到 29 開頭的 EAN-13 是店內碼，只在你自己的店裡有效，不能拿去通路上架；要上架請向 GS1 台灣申請正式的商品條碼。',
-      code39Shift: n => `有 ${formatCount(n)} 筆內容含 $ / + % 這幾個符號，有些掃描器會把它們跟下一個字合在一起讀，讀出來可能跟你輸入的不一樣。要給機器讀取時，請先實際掃一張，或改用 Code 128。`,
+      count: (total, made, u, waiting) => `貼了 ${formatCount(total)} ${u.one}，${waiting ? '目前可以做' : '會做'} ${formatCount(made)} 張`,
+      countHeader: (line, text) => `第 ${line} 列「${text}」是欄名`,
+      countTitle: n => (n === 1 ? '欄名上面 1 列是大標題' : `欄名上面 ${n} 列是大標題`),
+      countBlank: (n, u) => `${formatCount(n)} ${u.one}是空白`,
+      countFailed: (n, u) => `${formatCount(n)} ${u.one}有問題`,
+      countSep: '、',
+      countEnd: '。',
+      headerUnsure: (line, text) => `第 ${line} 列「${text}」當成欄名，沒有做成碼。`,
+      keepFirstRow: '這一列也要做',
+      firstItems: n => `前 ${n} 張的檔名與掃出來的內容，請對一下：`,
+      firstItemsLabel: n => `前 ${n} 張掃出來的內容，請對一下：`,
+      firstContent: '掃出來的內容：',
+      words: sample => `要做成碼的內容看起來是名稱（例如「${sample}」），不是網址或編號，掃出來只會看到這些字。要換一欄，請改上面的「內容欄」。`,
+      mixed: (main, lines, more, u) => `有 ${formatCount(lines.length + more)} ${u.one}看起來不是${main === 'link' ? '網址' : '編號'}，跟其他的不一樣：第 ${lines.join('、')}${more ? ' 等' : ''} ${u.one}。`,
       issueLine: (line, u) => `第 ${line} ${u.one}`,
       quote: ['「', '」'],
       issueSep: '：',
@@ -247,6 +278,10 @@ export const batchCopy: Record<Locale, BatchCopy> = {
     state: {
       columnHead: (letter, head) => `${letter} 欄：${head}`,
       columnSample: (letter, sample) => `${letter} 欄${sample ? `（例：${sample}）` : ''}`,
+      headerSep: '、',
+      askColumn: c => (c.length > 1
+        ? `這幾欄都有可能是要做成碼的內容：${c.join('、')}。請在「內容欄」選一欄。`
+        : '看不出哪一欄要做成碼，請在「內容欄」選一欄。'),
       tooMany: (max, n) => `一次最多 ${formatCount(max)} 筆，目前有 ${n} 筆，請分批產生。`,
       tooManyTruncated: max => `超過 ${formatCount(max)}`,
       emptySequence: '請設定連號。',
@@ -279,6 +314,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       pasteHint: 'Columns are separated by tabs, which is what you get when you copy from a spreadsheet. Line breaks inside a cell are fine.',
       hasHeader: 'First row is a header (not turned into a code)',
       contentCol: 'Code column (what goes into each code)',
+      contentColAsk: 'Choose a column',
       nameCol: 'File name column',
       serial: 'Numbered (001, 002…)',
       linesLabel: 'One per line',
@@ -358,7 +394,23 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       sep: ', ',
       appended: (n, digits) => `${formatCount(n)} had only ${digits} digits, so the check digit was added. The preview and file names below use the complete numbers.`,
       storeCode: 'EAN-13 numbers starting with 20 to 29 are restricted circulation numbers: GS1 never issues them as product numbers (GTINs), and the GS1 office in each country decides how they may be used. Keep them inside your own business, not on products sold through retailers. For retail products, get official barcodes from GS1 US (or the GS1 office in your country).',
-      code39Shift: n => `${formatCount(n)} contain $ / + % characters. Some scanners read them together with the next character, so what they read may not match your list. If a machine will read these, test-scan one first or switch to Code 128.`,
+      count: (total, made, u, waiting) => `${formatCount(total)} ${plural(total, u)} pasted, ${formatCount(made)} ${made === 1 ? 'code' : 'codes'} ${waiting ? 'ready so far' : 'to make'}`,
+      countHeader: (line, text) => `row ${line} is the header (${text})`,
+      countTitle: n => (n === 1 ? 'one title row above the header' : `${n} title rows above the header`),
+      countBlank: (n, u) => `${formatCount(n)} blank ${plural(n, u)}`,
+      countFailed: (n, u) => `${formatCount(n)} ${plural(n, u)} with a problem`,
+      countSep: ', ',
+      countEnd: '.',
+      headerUnsure: (line, text) => `Row ${line} ("${text}") was treated as a header, so it has no code.`,
+      keepFirstRow: 'Make a code for this row too',
+      firstItems: n => (n === 1 ? 'File name and what it scans as. Does this look right?' : `First ${n} file names and what they scan as. Do these look right?`),
+      firstItemsLabel: n => (n === 1 ? 'What the first code scans as. Does this look right?' : `What the first ${n} codes scan as. Do these look right?`),
+      firstContent: 'Scans as: ',
+      words: sample => `The codes contain names (such as "${sample}"), not links or IDs, so scanning one only shows that text. To use another column, change "Code column" above.`,
+      mixed: (main, lines, more, u) => {
+        const n = lines.length + more
+        return `${formatCount(n)} ${plural(n, u)} ${n === 1 ? 'does' : 'do'} not look like ${main === 'link' ? (n === 1 ? 'a link' : 'links') : (n === 1 ? 'an ID' : 'IDs')}, unlike the rest: ${plural(n, u)} ${lines.join(', ')}${more ? ' and more' : ''}.`
+      },
       issueLine: (line, u) => `${cap(u.one)} ${line}`,
       quote: [' "', '"'],
       issueSep: ': ',
@@ -385,6 +437,10 @@ export const batchCopy: Record<Locale, BatchCopy> = {
     state: {
       columnHead: (letter, head) => `Column ${letter}: ${head}`,
       columnSample: (letter, sample) => `Column ${letter}${sample ? ` (e.g. ${sample})` : ''}`,
+      headerSep: ', ',
+      askColumn: c => (c.length > 1
+        ? `More than one column could go into the codes: ${c.join('; ')}. Pick one under "Code column".`
+        : 'We cannot tell which column goes into the codes. Pick one under "Code column".'),
       tooMany: (max, n) => `You can make up to ${formatCount(max)} at a time, and this list has ${n}. Please split it into batches.`,
       tooManyTruncated: max => `more than ${formatCount(max)}`,
       emptySequence: 'Set up the sequence first.',

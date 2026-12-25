@@ -48,7 +48,8 @@ export interface TableColumns {
 export function rowsFromTable(table: Pick<ParsedTable, 'rows'>, cols: TableColumns): SourceRow[] {
   const out: SourceRow[] = []
   table.rows.forEach((cells, i) => {
-    if (i === cols.headerIndex || isBlankRow(cells)) return
+    // 欄名列以上的（大標題）也不是資料
+    if (i <= cols.headerIndex || isBlankRow(cells)) return
     const separateName = cols.name >= 0 && cols.name !== cols.content
     out.push({
       line: i + 1,
