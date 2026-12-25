@@ -34,7 +34,10 @@
       window.__earlyFields = new Set();
       document.addEventListener('input', function (e) {
         var user = navigator.userActivation;
-        if (window.__earlyFields && (!user || user.hasBeenActive)) window.__earlyFields.add(e.target);
+        if (!window.__earlyFields || (user && !user.hasBeenActive)) return;
+        /* 照動的先後排：又動一次就移到最後 */
+        window.__earlyFields.delete(e.target);
+        window.__earlyFields.add(e.target);
       }, true);
     </script>
   </head>

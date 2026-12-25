@@ -51,6 +51,21 @@ const CASES = [
     early: (page) => t(page, 'batch-paste').fill('編號\nA01\nA02'),
     result: async (page) => [await value(page, '[data-test=batch-paste]'), await t(page, 'batch-download').isEnabled(), (await t(page, 'batch-download-column').innerText()).trim()],
     want: ['編號\nA01\nA02', true, '用第 1 欄（A 欄「編號」）做成碼：A01、A02'] },
+  { name: '條碼：選了 EAN-8 又改選 EAN-13', path: '/barcode/', wait: 'input[type=radio][value=ean13]',
+    early: async (page) => { for (const kind of ['ean8', 'ean13']) await page.locator('label', { has: page.locator(`input[type=radio][value=${kind}]`) }).click() },
+    result: async (page) => [await page.locator('input[type=radio][value=ean13]').isChecked(), (await t(page, 'bc-hint').innerText()).includes('13')],
+    want: [true, true] },
+  { name: '批次：選了 300 再改印標籤，切回 ZIP 還是 300', path: '/batch/', wait: '[data-test=batch-qr-size]',
+    early: async (page) => {
+      await t(page, 'batch-qr-size').selectOption('300')
+      await page.locator('label', { has: t(page, 'batch-output-label') }).click()
+    },
+    late: async (page) => {
+      await t(page, 'label-print-btn').waitFor()
+      await page.locator('label', { has: t(page, 'batch-output-zip') }).click()
+    },
+    result: async (page) => [await t(page, 'batch-qr-size').inputValue()],
+    want: ['300'] },
   { name: '批次：圖片大小和輸出方式', path: '/batch/', wait: '[data-test=batch-qr-size]',
     early: async (page) => {
       await t(page, 'batch-qr-size').selectOption('300')

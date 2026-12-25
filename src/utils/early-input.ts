@@ -14,12 +14,16 @@ import { nextTick } from 'vue'
 
 declare global {
   interface Window {
-    /** 接手前收到輸入的欄位；接手後是 null，不再記 */
+    /** 接手前收到輸入的欄位，照動的先後排；接手後是 null，不再記 */
     __earlyFields?: Set<EventTarget | null> | null
   }
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+
+/** 要放回去的欄位。一組單選只算被選到的那一個，選過又改掉的不算 */
+const isKept = (el: EventTarget | null): el is Field =>
+  el instanceof HTMLInputElement ? el.type !== 'radio' || el.checked : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
 
 /** 記下這一欄現在的內容，回傳的函式把它放回去 */
 function keep(el: Field): () => void {
@@ -43,17 +47,17 @@ function keep(el: Field): () => void {
 }
 
 /** 接手前呼叫：記下 root 裡使用者動過的欄位。回傳的函式在接手後呼叫，把內容放回去 */
-export function holdEarlyInput(root: ParentNode | null): () => Promise<void> {
+export function holdEarlyInput(root: Element | null): () => Promise<void> {
   const touched = window.__earlyFields
   window.__earlyFields = null
   const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
   // 瀏覽器填回舊內容時也可能送出 input，所以只認新打開的頁面
-  const held = root && touched?.size && entry?.type === 'navigate'
-    ? Array.from(root.querySelectorAll<Field>('input, textarea, select')).filter(el => touched.has(el)).map(el => ({ el, putBack: keep(el) }))
+  const held = root && entry?.type === 'navigate'
+    ? Array.from(touched ?? []).filter(isKept).filter(el => root.contains(el)).map(el => ({ el, putBack: keep(el) }))
     : []
   return async () => {
     for (const { el, putBack } of held) {
-      // 前一欄可能讓這一欄收起來（例如改了輸出方式）
+      // 照使用者動的先後放。前一欄可能讓這一欄收起來（例如改了輸出方式）
       if (!el.isConnected) continue
       putBack()
       for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }))
