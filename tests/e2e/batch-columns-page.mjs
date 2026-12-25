@@ -111,17 +111,15 @@ async function read(png, formats) {
   return found.length === 1 ? found[0].text : `（讀到 ${found.length} 個碼）`
 }
 const saved = []
-const again = []
+/** Chrome 同一頁一秒內下載超過 10 次，後面的會直接丟掉（空白頁也一樣，不是本站的程式）。真人按不到這麼快，測試要隔開 */
+const DOWNLOAD_GAP = 120
+const lastDownload = new WeakMap()
 async function readZip(page, tag, formats = ['QRCode']) {
   if (await t(page, 'batch-download').isDisabled()) throw new Error(`${tag}：不能下載，${await t(page, 'batch-blocker').innerText().catch(() => '沒有寫原因')}`)
-  const press = async () => {
-    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }).catch(() => null), t(page, 'batch-download').click()])
-    return file
-  }
-  let file = await press()
-  // 連續下載很多次時，瀏覽器偶爾會不給檔案（網頁已經送出）。再按一次，次數最後列出來
-  if (!file) { again.push(tag); file = await press() }
-  if (!file) throw new Error(`${tag}：按了兩次下載都沒有檔案，${await t(page, 'batch-status').innerText().catch(() => '')}`)
+  await page.waitForTimeout(Math.max(0, DOWNLOAD_GAP - (Date.now() - (lastDownload.get(page) ?? 0))))
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }).catch(() => null), t(page, 'batch-download').click()])
+  lastDownload.set(page, Date.now())
+  if (!file) throw new Error(`${tag}：按了下載沒有檔案，${await t(page, 'batch-status').innerText().catch(() => '')}`)
   const files = unzip(readFileSync(await file.path()))
   const texts = await Promise.all(files.map((f) => read(f.data, formats)))
   if (OUT) {
@@ -317,7 +315,6 @@ await Promise.all((process.env.BATCH_PAGE_BROWSERS ?? 'chromium,webkit').split('
   }
 }))
 if (OUT) writeFileSync(join(OUT, 'expect.json'), JSON.stringify(saved))
-if (again.length) console.log(`按第二次才有檔案：${again.length} 次（${again.slice(0, 5).join('、')}）`)
 const failed = results.filter((ok) => !ok).length
 console.log(`${results.length - failed}/${results.length} 通過`)
 process.exit(failed ? 1 : 0)

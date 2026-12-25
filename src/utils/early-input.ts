@@ -4,6 +4,9 @@
  * 頁面是預先產生的 HTML，網路慢時欄位看得到、也能打字，但程式還沒開始聽。接手時 v-model 會用空的初始值蓋掉框裡的字；
  * 選檔案的欄位檔案還在，但沒有人知道選過了。所以接手前先記下跟預設不一樣的欄位，接手後放回去，再補送一次事件。
  *
+ * 瀏覽器自己填回來的不留：重新整理、按上一頁、重開關掉的分頁時，有的瀏覽器會把舊的內容（例如 WiFi 密碼）填回框裡，
+ * 隱私頁寫的是重新整理就清空。
+ *
  * 只處理欄位。接手前把檔案拖進頁面、按按鈕，不在這裡。
  */
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -64,9 +67,15 @@ function capture(el: Field): EarlyField | null {
   }
 }
 
+/** 框裡的字是不是使用者這一次打的：這一頁是新打開的，而且已經按過鍵盤或點過頁面（舊的瀏覽器查不到後面這項，只看前面） */
+function typedThisTime(): boolean {
+  const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  return entry?.type === 'navigate' && navigator.userActivation?.hasBeenActive !== false
+}
+
 /** 接手前呼叫：記下 root 裡已經動過的欄位。回傳的函式在接手後呼叫，把內容放回去 */
 export function holdEarlyInput(root: ParentNode | null): () => void {
-  if (!root) return () => {}
+  if (!root || !typedThisTime()) return () => {}
   const held = Array.from(root.querySelectorAll<Field>('input, textarea, select')).map(capture).filter((f): f is EarlyField => f !== null)
   return () => {
     for (const { el, restore } of held) {

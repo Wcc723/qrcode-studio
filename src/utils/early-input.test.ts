@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, defineComponent, h, nextTick, ref, vModelCheckbox, vModelSelect, vModelText, withDirectives } from 'vue'
 import { holdEarlyInput } from './early-input'
 
@@ -25,7 +25,17 @@ function page() {
   }
   return { text, size, skip, color, files, onColor, el, take }
 }
-afterEach(() => { document.body.innerHTML = '' })
+/** 這一頁怎麼打開的、使用者動過沒有 */
+function opened(type: string | null, active?: boolean) {
+  vi.spyOn(performance, 'getEntriesByType').mockReturnValue(type ? [{ type } as unknown as PerformanceEntry] : [])
+  Object.defineProperty(navigator, 'userActivation', { value: active === undefined ? undefined : { hasBeenActive: active }, configurable: true })
+}
+beforeEach(() => { opened('navigate', true) })
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(navigator, 'userActivation')
+})
 
 describe('程式接手之前就動過的欄位', () => {
   it('打的字留著，程式也拿得到；不處理的話會被清空', async () => {
@@ -73,6 +83,25 @@ describe('程式接手之前就動過的欄位', () => {
     document.body.removeEventListener('change', heard)
     expect(heard).not.toHaveBeenCalled()
     expect(p.onColor).not.toHaveBeenCalled()
+  })
+  it.each([
+    ['重新整理', 'reload', true],
+    ['按上一頁、重開關掉的分頁', 'back_forward', true],
+    ['使用者還沒動過頁面', 'navigate', false],
+    ['查不到怎麼打開的', null, true],
+  ] as const)('瀏覽器自己填回來的不留：%s', async (_, type, active) => {
+    opened(type, active)
+    const p = page()
+    p.el<HTMLTextAreaElement>('list').value = '舊的內容'
+    await p.take()
+    expect([p.text.value, p.el<HTMLTextAreaElement>('list').value]).toEqual(['', ''])
+  })
+  it('舊的瀏覽器查不到使用者動過沒有：新打開的頁面照樣留', async () => {
+    opened('navigate')
+    const p = page()
+    p.el<HTMLTextAreaElement>('list').value = 'A01'
+    await p.take()
+    expect(p.text.value).toBe('A01')
   })
   it('整個重畫的頁面：用 id 找新的欄位；找不到就算了', () => {
     document.body.innerHTML = '<div id="app"><input id="a" type="text"><input type="text"></div>'
