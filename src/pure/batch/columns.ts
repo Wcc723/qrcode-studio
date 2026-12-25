@@ -682,20 +682,6 @@ export function rowKey(cells: readonly string[] | null | undefined): string {
   return (cells ?? []).map(c => c.trim()).join('\t').replace(/\t+$/, '')
 }
 
-/**
- * 新舊兩份貼上的文字，是不是同一份改了一小塊（打錯字、補一列、刪一列）：頭尾一樣的部分佔短的那份一半以上。
- * 整份換掉時頭尾對不上，欄位就要重新判斷。
- */
-export function isSmallEdit(before: string, after: string): boolean {
-  const shorter = Math.min(before.length, after.length)
-  if (!shorter) return false
-  let head = 0
-  while (head < shorter && before[head] === after[head]) head += 1
-  let tail = 0
-  while (tail < shorter - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
-  return (head + tail) * 2 >= shorter
-}
-
 /* ======================================================================
  * 要做成碼的內容看起來對不對
  * ==================================================================== */

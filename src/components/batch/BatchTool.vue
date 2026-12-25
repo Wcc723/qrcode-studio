@@ -28,7 +28,7 @@ const {
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
   templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
-  askColumn, usedColumn, reused, firstItems, rowCount, keepFirstRow, contentReview,
+  noteInput, askColumn, usedColumn, reused, firstItems, rowCount, keepFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -36,6 +36,19 @@ const {
  * 輸出方式換了就通知頁面：批次頁的說明文章把「印成標籤紙」的型號與對位說明收在 <details> 裡，
  * 選了「印成 A4 標籤紙」就把它打開（輸出方式是 v-model 的狀態，不讀瀏覽器狀態，hydrate 規則不受影響）。
  */
+/** 這次改動是在框裡改字、復原，還是整份換掉（框是空的，或選取範圍蓋住全部的字） */
+let composing = false
+function onBeforeInput(e: Event) {
+  const { inputType } = e as InputEvent
+  // 輸入法組字時會連續送好幾次，第一次的選取範圍才是使用者選的
+  if (inputType === 'insertCompositionText' && composing) return
+  composing = inputType === 'insertCompositionText'
+  const { value, selectionStart, selectionEnd } = e.target as HTMLTextAreaElement
+  const outside = value.slice(0, selectionStart) + value.slice(selectionEnd)
+  if (inputType?.startsWith('history')) noteInput('history')
+  else noteInput(inputType && (outside.trim() || inputType.startsWith('delete')) ? 'edit' : 'replace')
+}
+
 const emit = defineEmits<{ 'output-change': [mode: OutputMode] }>()
 watch(output, (mode) => emit('output-change', mode))
 
@@ -152,7 +165,7 @@ async function startDownload() {
             :id="id('paste')" v-model="pasteText" data-test="batch-paste" rows="8" wrap="off" spellcheck="false"
             autocomplete="off" autocapitalize="off" :aria-describedby="id('paste-hint')"
             class="input-base mt-1 font-mono text-sm leading-relaxed"
-            :placeholder="t.input.pastePlaceholder" />
+            :placeholder="t.input.pastePlaceholder" @beforeinput="onBeforeInput" @compositionend="composing = false" />
           <p :id="id('paste-hint')" class="text-xs text-muted font-600 mt-1">{{ t.input.pasteHint }}</p>
 
           <div v-if="table.columnCount" class="grid gap-3 sm:grid-cols-2 mt-3" data-test="batch-columns">

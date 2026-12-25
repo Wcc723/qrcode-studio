@@ -194,7 +194,7 @@ async function runSteps(browser, name, options) {
   await paste('網址\t名稱\nhttps://example.com/x\t總店\nhttps://example.com/y\t分店\nhttps://example.com/z\t倉庫')
   check(`[${name}] 再貼欄名一樣的一份：照他選過的`, same(await texts('kept'), ['總店', '分店', '倉庫']))
   await paste('品名\t貨號\n綠茶\tG-01\n紅茶\tG-02')
-  check(`[${name}] 欄數一樣、同一個位置不是網址：重新判斷`, same(await texts('reset'), ['G-01', 'G-02']))
+  check(`[${name}] 換成另一種表（欄名不一樣）：重新判斷`, same(await texts('reset'), ['G-01', 'G-02']))
 
   // 沒有欄名、旁邊也有像編號的欄：先問；選過之後，下一班照選過的欄，下載鈕上面寫出來
   await paste('1130101\t王小明\tA1\n1130102\t李小華\tA2\n1130103\t陳大文\tA3')
@@ -205,6 +205,32 @@ async function runSteps(browser, name, options) {
   const used = (await t(page, 'batch-download-column').innerText()).trim()
   check(`[${name}] 再貼下一班：照上次選的欄，下載鈕上面寫出來`, used === '照你上次選的第 1 欄（A 欄）做成碼：1130201、1130202、1130203…'
     && same(await texts('again'), ['1130201', '1130202', '1130203', '1130204']), used)
+
+  // 只有一筆的清單整份換掉（試算表複製的尾端有換行）：重新判斷，不當成在框裡改字
+  const usedNow = async () => (await t(page, 'batch-download-column').innerText()).trim()
+  await paste('許雅晴\tA001\t門票\n')
+  await t(page, 'batch-content-col').selectOption('2')
+  await paste('周美玲\thttps://example.com/a\t飲料\n')
+  check(`[${name}] 只有一筆的清單整份換掉：改用網址欄`, same(await texts('single'), ['https://example.com/a']), await usedNow())
+  // 選了座位之後換成另一種表，再按復原：各用各的欄
+  const students = '學號\t姓名\t座位\n1130101\t王小明\tA-01\n1130102\t李小華\tA-02'
+  await paste(students)
+  await t(page, 'batch-content-col').selectOption('2')
+  await paste('財產編號\t名稱\t儲位\nTP-0012\t筆電\tB-01\nTP-0013\t投影機\tB-02')
+  check(`[${name}] 選過座位再換成財產清單：用財產編號`, same(await texts('assets'), ['TP-0012', 'TP-0013']), await usedNow())
+  await t(page, 'batch-paste').focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  if (await t(page, 'batch-paste').inputValue() === students) check(`[${name}] 按復原回到名單：還是選過的座位`, (await usedNow()).startsWith('用第 3 欄（C 欄「座位」）'), await usedNow())
+  else console.log(`（${name} 按復原沒有回到前一份，這一項沒驗）`)
+  // 用鍵盤在框裡刪字、重打：選過的欄不動，改到一半不像網址也一樣
+  await paste('編號\t網址\nA01\thttps://example.com/1')
+  await t(page, 'batch-content-col').selectOption('0')
+  await t(page, 'batch-paste').evaluate((el) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length) })
+  for (let i = 0; i < 16; i += 1) await page.keyboard.press('Backspace')
+  const half = [await t(page, 'batch-paste').inputValue(), await usedNow()]
+  await page.keyboard.type('/example.com/9')
+  const typed = [await t(page, 'batch-paste').inputValue(), await usedNow()]
+  check(`[${name}] 在框裡刪字、重打網址：選過的欄不動`, !half[0].includes('://') && typed[0].endsWith('/example.com/9') && [half[1], typed[1]].every((u) => u === '用第 1 欄（A 欄「編號」）做成碼：A01'), JSON.stringify([half, typed]))
 
   const tableRows = Array.from({ length: 12 }, (_, i) => `${i + 1}\thttps://example.com/t/${i + 1}`)
   await paste(`吧台\thttps://example.com/t/bar\n${tableRows.join('\n')}`)
