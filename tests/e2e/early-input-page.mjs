@@ -78,10 +78,13 @@ const CASES = [
     late: (page) => page.keyboard.type('-678'),
     result: async (page) => [await value(page, 'input[type=tel]'), await t(page, 'dl-png').first().isEnabled()],
     want: ['0912-345-678', true] },
-  { name: 'WiFi：網路名稱', path: '/wifi/', wait: 'main input[type=text], main input:not([type])',
-    early: (page) => page.locator('main input[type=text], main input:not([type])').first().fill('MyWifi'),
-    result: async (page) => [await value(page, 'main input[type=text], main input:not([type])'), await t(page, 'dl-png').first().isEnabled()],
-    want: ['MyWifi', true] },
+  { name: 'WiFi：網路名稱和密碼', path: '/wifi/', wait: '[data-test=password]',
+    early: async (page) => {
+      await t(page, 'ssid').fill('MyWifi')
+      await t(page, 'password').fill('secret12')
+    },
+    result: async (page) => [await t(page, 'ssid').inputValue(), await t(page, 'password').inputValue(), await t(page, 'dl-png').first().isEnabled()],
+    want: ['MyWifi', 'secret12', true] },
   { name: '外觀：同時改尺寸和背景，兩項都留著', path: '/text/', wait: '[data-test=transparent]',
     early: async (page) => {
       await page.locator('main textarea').first().fill('你好')
