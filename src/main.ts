@@ -6,6 +6,7 @@ import zhTW from './locales/zh-TW'
 import en from './locales/en'
 import { SSG_ROUTE_ATTR, shouldHydrate } from './utils/hydration'
 import { installPrivateLinks } from './utils/private-links'
+import { holdEarlyInput } from './utils/early-input'
 import '@fontsource/fredoka/latin-500.css'
 import '@fontsource/fredoka/latin-600.css'
 import '@fontsource/fredoka/latin-700.css'
@@ -29,6 +30,17 @@ export const createApp = ViteSSG(
 
     // 掃到的網址不讓統計程式看到（見 src/utils/private-links.ts）
     if (isClient) installPrivateLinks()
+
+    // 程式接手之前就打的字、選的檔，接手後放回去（見 src/utils/early-input.ts）。mount 由 vite-ssg 呼叫，所以包在外面
+    if (isClient) {
+      const mount = app.mount
+      app.mount = (container, ...rest) => {
+        const giveBack = holdEarlyInput(typeof container === 'string' ? document.querySelector(container) : container as Element)
+        const page = mount(container, ...rest)
+        giveBack()
+        return page
+      }
+    }
 
     // 記下這份 HTML 預渲染的是哪一條路由：client 比對網址，同一頁才 hydrate（見下方第 4 個參數與
     // src/utils/hydration.ts）。routePath 是 vite.config.ts 的 includedRoutes 回傳的字串（`/wifi`、`/404`），
