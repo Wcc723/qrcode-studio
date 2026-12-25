@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import HelpTip from '../HelpTip.vue'
 import { reactive, watch, useId } from 'vue'
+import FieldMessage from './FieldMessage.vue'
 import { buildVCard, type VCardInputData } from '@/pure/buildVCard'
+import { cardPhoneProblemText } from '@/pure/phoneNumber'
+import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
 const props = defineProps<{ initial?: VCardInputData }>()
 const f = reactive<VCardInputData>({
@@ -10,6 +13,7 @@ const f = reactive<VCardInputData>({
 })
 watch(f, () => emit('update:payload', buildVCard({ ...f })), { immediate: true, deep: true })
 const uid = useId()
+const { shown: phoneMessage, flush: flushPhone } = useFieldMessage(() => f.phone, () => cardPhoneProblemText(f.phone))
 </script>
 <template>
   <div>
@@ -21,8 +25,9 @@ const uid = useId()
     <div role="group" :aria-labelledby="`${uid}-label`" :aria-describedby="`${uid}-help`" class="grid grid-cols-2 gap-3 mt-1">
       <label class="block"><span class="text-sm text-muted">名</span><input v-model="f.firstName" class="input-base mt-1" /></label>
       <label class="block"><span class="text-sm text-muted">姓</span><input v-model="f.lastName" class="input-base mt-1" /></label>
-      <label class="block"><span class="text-sm text-muted">電話</span><input v-model="f.phone" class="input-base mt-1" /></label>
+      <label class="block"><span class="text-sm text-muted">電話</span><input v-model="f.phone" class="input-base mt-1" :aria-invalid="!!phoneMessage" :aria-describedby="`${uid}-phone-msg`" @blur="flushPhone" /></label>
       <label class="block"><span class="text-sm text-muted">Email</span><input v-model="f.email" class="input-base mt-1" /></label>
+      <FieldMessage :id="`${uid}-phone-msg`" class="col-span-2 -mt-2 empty:hidden" :message="phoneMessage" />
       <label class="block"><span class="text-sm text-muted">公司</span><input v-model="f.org" class="input-base mt-1" /></label>
       <label class="block"><span class="text-sm text-muted">職稱</span><input v-model="f.title" class="input-base mt-1" /></label>
       <label class="block col-span-2"><span class="text-sm text-muted">地址</span><input v-model="f.address" class="input-base mt-1" /></label>

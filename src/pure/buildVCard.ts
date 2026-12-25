@@ -1,3 +1,5 @@
+import { cardPhoneProblem } from './phoneNumber'
+
 export interface VCardInputData {
   firstName: string; lastName: string; phone: string; email: string
   org: string; title: string; address: string; website: string
@@ -6,6 +8,8 @@ export interface VCardInputData {
 export function buildVCard(d: VCardInputData): string {
   const hasAny = Object.values(d).some(v => v.trim() !== '')
   if (!hasAny) return ''
+  // 兩支號碼、分機直接接在後面：通訊錄會存成一支打不通的電話，不產生
+  if (cardPhoneProblem(d.phone)) return ''
   const lines = ['BEGIN:VCARD', 'VERSION:3.0']
   lines.push(`N:${d.lastName};${d.firstName};;;`)
   lines.push(`FN:${[d.firstName, d.lastName].filter(Boolean).join(' ')}`)
