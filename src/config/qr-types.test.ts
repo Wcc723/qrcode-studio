@@ -47,7 +47,7 @@ describe('類型頁的 FAQ', () => {
   it('文案不用破折號「——」', () => {
     expect(JSON.stringify(qrTypes)).not.toContain('——')
   })
-  it('工具區的副標只有一行（30 字以內），跟 description 不同：完整的那句放在說明文章開頭', () => {
+  it('工具區的副標有內容、最多 30 字，而且跟 description 不同', () => {
     for (const t of qrTypes) {
       expect(t.lead.length, t.type).toBeGreaterThan(0)
       expect(t.lead.length, t.type).toBeLessThanOrEqual(30)

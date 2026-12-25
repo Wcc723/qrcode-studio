@@ -661,6 +661,23 @@ for (const [page, needles] of [
       add(`[${dir || '/'}] 內文仍有「${s.slice(0, 16)}…」且在說明文章裡`, docText.includes(n) && !zoneText.includes(n))
     }
   }
+  // /url/ 以外的六個類型頁：正文留著格式名稱與安全提醒，精簡文字時不能一起刪掉
+  const KEPT = {
+    wifi: ['WPA/WPA2', '任何掃到這張圖的人都能連上你的網路'],
+    vcard: ['電子名片格式（vCard）', '不會上傳至雲端儲存空間'],
+    text: ['純文字 QR Code', '不會連到任何網站'],
+    email: ['mailto:', '不會自動寄出'],
+    phone: ['tel:', '不會自動撥出'],
+    sms: ['SMSTO', '不會自動送出'],
+  }
+  for (const [type, words] of Object.entries(KEPT)) {
+    const file = join(distDir, type, 'index.html')
+    if (!existsSync(file)) continue // 上面的迴圈已經報過頁面不存在
+    const html = readFileSync(file, 'utf8')
+    const docText = textOf(html.slice(html.indexOf('data-test="doc"')))
+    const lost = words.filter((s) => !docText.includes(squash(s)))
+    add(`[${type}/] 正文保留格式名稱與安全提醒`, lost.length === 0, lost.join('、'))
+  }
   // 掃描頁「安全與隱私」的五條留在說明文章裡（工具裡的「?」可以重述其中幾句，所以不檢查工具區）
   const scanFile = join(distDir, 'scan', 'index.html')
   if (existsSync(scanFile)) {
