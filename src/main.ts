@@ -37,7 +37,7 @@ export const createApp = ViteSSG(
       app.mount = (container, ...rest) => {
         const giveBack = holdEarlyInput(typeof container === 'string' ? document.querySelector(container) : container as Element)
         const page = mount(container, ...rest)
-        giveBack()
+        void giveBack()
         return page
       }
     }

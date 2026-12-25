@@ -195,6 +195,16 @@ describe('usePreviewDock', () => {
     expect(api().keyboardOpen.value).toBe(true)
   })
 
+  it('程式接手時鍵盤已經開著（使用者先點了欄位）：一開始就算開著，收起來後恢復', () => {
+    const v = fakeViewport()
+    v.set({ height: 364 })
+    focusField()
+    const { api } = host()
+    expect(api().keyboardOpen.value).toBe(true)
+    v.set({ height: 664 })
+    expect(api().keyboardOpen.value).toBe(false)
+  })
+
   it('會縮版面的鍵盤（Android App 內建的瀏覽器）：剛點了欄位、還沒打字時變矮才算鍵盤', () => {
     vi.useFakeTimers()
     const v = fakeViewport()

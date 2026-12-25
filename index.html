@@ -29,6 +29,14 @@
         document.head.appendChild(s);
       })(location.hostname);
     </script>
+    <!-- 程式載好之前，使用者打了字、選了檔的是哪幾欄。接手後放回去（見 src/utils/early-input.ts）；還沒碰過頁面時的輸入是瀏覽器自己填的，不記 -->
+    <script>
+      window.__earlyFields = new Set();
+      document.addEventListener('input', function (e) {
+        var user = navigator.userActivation;
+        if (window.__earlyFields && (!user || user.hasBeenActive)) window.__earlyFields.add(e.target);
+      }, true);
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -107,6 +107,11 @@ export function usePreviewDock(end: Ref<HTMLElement | null>) {
         else if (armed) { keyboardOpen.value = true; overlay = false }
         else rebase() // 視窗本身變矮：現在的高度就是新的基準
       }
+      // 程式接手時鍵盤可能已經開著（網路慢，使用者先點了欄位）：可見範圍比版面矮很多，就從版面的高度算起
+      if (editing() && root.clientHeight - vv.height * vv.scale > KEYBOARD_MIN_PX) {
+        width = Math.round(vv.width * vv.scale)
+        tallest = layout = root.clientHeight
+      }
       check()
       vv.addEventListener('resize', check)
       const disarm = () => { armed = false; clearTimeout(armTimer) }

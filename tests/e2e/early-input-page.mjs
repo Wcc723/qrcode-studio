@@ -67,6 +67,24 @@ const CASES = [
     early: (page) => page.locator('main input[type=text], main input:not([type])').first().fill('MyWifi'),
     result: async (page) => [await value(page, 'main input[type=text], main input:not([type])'), await t(page, 'dl-png').first().isEnabled()],
     want: ['MyWifi', true] },
+  { name: '外觀：同時改尺寸和背景，兩項都留著', path: '/text/', wait: '[data-test=transparent]',
+    early: async (page) => {
+      await page.locator('main textarea').first().fill('你好')
+      await t(page, 'transparent').evaluate((el) => el.click())
+      await page.locator('main input[type=range]').first().evaluate((el) => {
+        el.value = '600'
+        el.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    },
+    result: async (page) => [await value(page, 'main textarea'), await t(page, 'transparent').isChecked(), await value(page, 'main input[type=range]'), await t(page, 'dl-png').first().isEnabled()],
+    want: ['你好', true, '600', true] },
+  { name: '不是使用者打的字（瀏覽器填回來的）：照舊清掉，打的那一欄留著', path: '/wifi/', wait: '[data-test=password]',
+    early: async (page) => {
+      await t(page, 'password').evaluate((el) => { el.value = 'old-secret' })
+      await t(page, 'ssid').fill('MyWifi')
+    },
+    result: async (page) => [await t(page, 'ssid').inputValue(), await t(page, 'password').inputValue()],
+    want: ['MyWifi', ''] },
   { name: '掃描：選了沒有條碼的圖', path: '/scan/', wait: '#scan-file-input',
     early: (page) => page.locator('#scan-file-input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG }),
     result: async (page) => [(await page.locator('main').innerText()).includes('沒有在這張圖')],
