@@ -124,6 +124,8 @@ export interface BatchCopy {
     /** 欄名列的字怎麼隔開 */
     headerSep: string
     askColumn: (candidates: string[]) => string
+    /** 用哪一欄做成碼：第幾欄、欄的英文字母、欄名（沒有是空字串）、前幾個值、後面還有沒有。reused：照上一份清單選的欄 */
+    usedColumn: (n: number, letter: string, head: string, values: string[], more: boolean, reused: boolean) => string
     tooMany: (max: number, n: string) => string
     tooManyTruncated: (max: number) => string
     emptySequence: string
@@ -282,6 +284,8 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       askColumn: c => (c.length > 1
         ? `這幾欄都有可能是要做成碼的內容：${c.join('、')}。請在「內容欄」選一欄。`
         : '看不出哪一欄要做成碼，請在「內容欄」選一欄。'),
+      usedColumn: (n, letter, head, values, more, reused) =>
+        `${reused ? '照你上次選的' : '用'}第 ${n} 欄（${letter} 欄${head ? `「${head}」` : ''}）做成碼：${values.join('、')}${more ? '…' : ''}`,
       tooMany: (max, n) => `一次最多 ${formatCount(max)} 筆，目前有 ${n} 筆，請分批產生。`,
       tooManyTruncated: max => `超過 ${formatCount(max)}`,
       emptySequence: '請設定連號。',
@@ -441,6 +445,8 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       askColumn: c => (c.length > 1
         ? `More than one column could go into the codes: ${c.join('; ')}. Pick one under "Code column".`
         : 'We cannot tell which column goes into the codes. Pick one under "Code column".'),
+      usedColumn: (n, letter, head, values, more, reused) =>
+        `${reused ? 'Using the column you picked last time' : 'Codes are made from'}${reused ? ', ' : ' '}column ${n} (${letter}${head ? `, "${head}"` : ''}): ${values.join(', ')}${more ? '…' : ''}`,
       tooMany: (max, n) => `You can make up to ${formatCount(max)} at a time, and this list has ${n}. Please split it into batches.`,
       tooManyTruncated: max => `more than ${formatCount(max)}`,
       emptySequence: 'Set up the sequence first.',

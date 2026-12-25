@@ -19,8 +19,10 @@ import HelpTip from '../HelpTip.vue'
 import PillGroup from './PillGroup.vue'
 import LabelSheets from './LabelSheets.vue'
 
-const props = defineProps<{ labels: BatchLabels; lineUnit: LineUnit }>()
+const props = defineProps<{ labels: BatchLabels; lineUnit: LineUnit; usedColumn?: string | null }>()
 const L = reactive(props.labels)
+/** 對位測試頁沒有碼，不寫用哪一欄 */
+const columnNote = computed(() => (L.target === 'labels' ? props.usedColumn : null))
 const isEn = L.locale === 'en'
 const t = labelCopy[L.locale]
 
@@ -221,10 +223,11 @@ const noticeIcon = { block: 'i-lucide-circle-alert text-rose-600', warn: 'i-luci
     </HelpTip>
     <PillGroup v-model="L.target" :options="targetOptions" name="label-target" :legend="t.target" :describedby="id('target-help')" test-id="label-target" />
 
-    <div class="mt-4 flex flex-wrap items-center gap-3">
+    <p v-if="columnNote" :id="id('print-column')" class="text-sm text-ink font-700 mt-4 break-words" data-test="label-print-column">{{ columnNote }}</p>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
       <button
         type="button" data-test="label-print-btn" class="btn-primary" :disabled="!!L.activeBlocker"
-        :aria-describedby="`${id('print-tips')} ${id('print-help')} ${id('print-status')}`" @click="L.print()">
+        :aria-describedby="`${columnNote ? `${id('print-column')} ` : ''}${id('print-tips')} ${id('print-help')} ${id('print-status')}`" @click="L.print()">
         <span class="i-lucide-printer" aria-hidden="true" />{{ printLabel }}
       </button>
       <span v-if="L.target === 'labels' && summary" class="text-sm text-muted font-700" data-test="label-summary">{{ summary }}</span>

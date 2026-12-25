@@ -12,6 +12,7 @@ import {
   cellKind, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, headerRole, isSmallEdit, reviewContent,
 } from './columns'
 import tables from '../../../test/fixtures/batch/tables.json'
+import idTables from '../../../test/fixtures/batch/id-columns.json'
 
 interface Question {
   id: string; scene: string; header: boolean; titles: number; headerKept?: boolean; content: number | string; alsoOk: (number | string)[]; nameOk: number[]; rows: string[][]
@@ -35,6 +36,24 @@ describe('常見表格：選對要做成碼的那一欄，分不出來就請使�
     const got = guess.content < 0 ? 'ask' : guess.content
     expect([q.content, ...q.alsoOk], '要做成碼的欄').toContain(got)
     if (got !== 'ask') expect(q.nameOk, '檔名欄').toContain(guess.name)
+  })
+})
+
+/**
+ * 500 份編號清單（id-columns.json）：前 300 份沒有欄名，後 200 份的欄名是簡稱或少見的寫法，由沒看過這支程式的人出題。
+ * want 是要做成碼的欄，other 是旁邊也像編號的欄。選錯欄畫面看不出來，所以只有兩種結果算過：選對，或停下來請使用者選。
+ */
+interface IdQuestion { id: string; scene: string; header: boolean; want: number[]; other: number[]; rows: string[][] }
+const ID_QUESTIONS = idTables as IdQuestion[]
+
+describe('編號清單：不會默默選錯欄', () => {
+  const pick = (q: IdQuestion) => guessColumns(q.rows, detectHeaderRow(q.rows).index).content
+  it.each(ID_QUESTIONS.map(q => [q.id, q.scene, q] as const))('%s %s', (_id, _scene, q) => {
+    expect([-1, ...q.want]).toContain(pick(q))
+  })
+  it('旁邊沒有別的欄像編號時，大多不用問', () => {
+    const plain = ID_QUESTIONS.filter(q => !q.other.length && q.want.length === 1)
+    expect(plain.filter(q => pick(q) === -1).length / plain.length).toBeLessThan(0.1)
   })
 })
 
@@ -120,6 +139,42 @@ describe('detectHeaderRow：第一列是不是欄名', () => {
 
   it('只有一列時不算有欄名', () => {
     expect(detectHeaderRow([['財產編號']]).index).toBe(-1)
+  })
+})
+
+describe('旁邊也有像編號的欄：請使用者選，不默默選座位或型號', () => {
+  const ask = (rows: string[][]) => { const g = guessColumns(rows, detectHeaderRow(rows).index); return g.content < 0 ? g.candidates : g.content }
+  it.each([
+    ['學號、座位', [['1130101', '王小明', 'A1'], ['1130102', '李小華', 'A2'], ['1130103', '陳大文', 'A3']], [0, 2]],
+    ['財產編號、型號', [['11300012', '筆電', 'D700'], ['11300015', '投影機', 'X12']], [0, 2]],
+    ['四碼工號、座位', [['1023', '王小明', '3F-01'], ['1036', '李小華', '3F-02']], [0, 2]],
+    ['三碼工號在中間', [['A1', '101', '王小明'], ['A2', '108', '李小華'], ['A3', '115', '陳大文']], [0, 1]],
+    ['整十的工號、車牌', [['ABC-1234', '王小明', '10010'], ['ABC-1241', '李小華', '10020'], ['ABC-1248', '陳大文', '10030']], [0, 2]],
+    ['英文代號、型號', [['A', 'D700'], ['B', 'X12'], ['C', 'RAC-50']], [0, 1]],
+    ['0 開頭的財編、型號', [['0031400101', '筆電', 'D700'], ['0031400102', '投影機', 'X12']], [0, 2]],
+    ['排、號要合起來看', [['排', '號', '姓名'], ['5', '11', '王小明'], ['5', '12', '李小華'], ['6', '13', '陳大文']], [0, 1]],
+    ['四碼工號沒照順序，旁邊是 A-0101 這種儲位', [['王小明', '1234', 'A-0101'], ['李小華', '1256', 'A-0102'], ['陳大文', '1245', 'A-0103']], [1, 2]],
+    ['像年份的工號沒照順序，旁邊是儲位', [['王小明', '2001', 'A-0101'], ['李小華', '2003', 'A-0102'], ['陳大文', '2002', 'A-0103']], [1, 2]],
+    ['四碼工號沒照順序，旁邊是車牌', [['王小明', '1256', 'ABC-1234'], ['李小華', '1234', 'XYZ-5678'], ['陳大文', '1271', 'KLM-9012']], [1, 2]],
+    ['點數和會員號都是四位數', [['王小明', '1440', '2284'], ['李小華', '3045', '2308'], ['陳大文', '7535', '1920']], [1, 2]],
+    ['認不得的欄名、儲位', [['耳標', '名稱', '儲位'], ['11300012', '大花', 'A-01-01'], ['11300015', '小花', 'A-02-02']], [0, 2]],
+  ] as [string, string[][], number[]][])('%s', (_name, rows, columns) => { expect(ask(rows)).toEqual(columns) })
+  it.each([
+    ['認得的簡稱', [['財編', '名稱', '儲位'], ['11300012', '筆電', 'A-01-01'], ['11300015', '投影機', 'A-02-02']], 0],
+    ['旁邊是金額、數量', [['TP-0001', '筆電', '1200', '3'], ['TP-0002', '投影機', '1350', '1'], ['TP-0003', '冷氣', '2900', '2']], 0],
+    ['只有工號', [['101', '王小明'], ['108', '李小華']], 0],
+    ['旁邊是標價', [['TP-0001', '筆電', '1299'], ['TP-0002', '投影機', '2580'], ['TP-0003', '冷氣', '1499']], 0],
+    ['旁邊是郵遞區號', [['1130101', '100', '王小明'], ['1130102', '103', '李小華'], ['1130103', '104', '陳大文']], 0],
+    ['票號，旁邊是第幾排第幾號', [['票號', '姓名', '排', '號'], ['1000123', '王小明', '5', '12'], ['1000124', '李小華', '5', '13'], ['1000125', '陳大文', '6', '1']], 0],
+    ['ISBN，旁邊是價錢', [['9789861234564', '小王子', '280'], ['9789573317241', '解憂雜貨店', '320'], ['9789571358512', '家常菜一百道', '350']], 0],
+    ['檢查碼打錯的 ISBN，旁邊是價錢', [['9789861234567', '小王子', '280'], ['9789573317248', '解憂雜貨店', '320'], ['9789571358519', '家常菜一百道', '350']], 0],
+    ['車牌中間是空白', [['ABC 1234', '王小明'], ['XYZ 5678', '李小華']], 0],
+    ['折扣碼', [['說明', '折扣碼'], ['聖誕', 'XMAS2026'], ['新年', 'NEWYEAR'], ['會員', 'VIP100']], 1],
+  ] as [string, string[][], number][])('只有一欄像：直接選　%s', (_name, rows, column) => { expect(ask(rows)).toBe(column) })
+  it('「櫃號、1、2、3」：寫了是編號、底下是數字，第一列是欄名，但標明不確定', () => {
+    expect(detectHeaderRow([['櫃號'], ['1'], ['2'], ['3']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['折扣碼'], ['A'], ['B'], ['C']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['主桌'], ['1'], ['2'], ['3']]).index).toBe(-1)
   })
 })
 

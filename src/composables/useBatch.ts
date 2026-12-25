@@ -9,7 +9,7 @@ import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
 import type { ErrorCorrectionLevel } from '@/types'
 import { columnLetter, isBlankRow, parseClipboardTable } from '@/pure/batch/table'
 import {
-  detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, isSmallEdit, reviewContent,
+  columnKinds, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, isSmallEdit, reviewContent, type CellKind,
 } from '@/pure/batch/columns'
 import { buildSequence, formatCount, sequencePreview, type SequenceSpec } from '@/pure/batch/sequence'
 import { checkTemplate } from '@/pure/batch/template'
@@ -79,7 +79,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
 
   /**
    * 使用者自己改過的選擇；null 是沒改過，照貼上的內容判斷。
-   * 換一份資料就重新判斷：沿用上一份的欄，做出來的碼內容會是錯的，畫面上又看不出來。
+   * 換一份同一種的清單（下一班、下一批）照他選的，畫面寫「照你上次選的第幾欄」；不是同一種就重新判斷，見下面的 carryOver。
    */
   const picked = reactive<{ hasHeader: boolean | null; content: number | null; name: number | null }>({ hasHeader: null, content: null, name: null })
   const detected = computed(() => detectHeaderRow(table.value.rows))
@@ -99,8 +99,10 @@ export function useBatch(locale: Locale = 'zh-TW') {
   /** 內容欄；-1 是分不出來，等使用者選 */
   const contentCol = computed<number>({
     get: () => (inTable(picked.content) ? picked.content : guess.value.content),
-    set: (value) => { picked.content = value },
+    set: (value) => { picked.content = value; reused.value = false },
   })
+  /** 內容欄是照上一份清單選的，畫面要寫出來 */
+  const reused = ref(false)
   /** 檔名欄；-1 是流水號。使用者改了內容欄、沒動過檔名欄時，跟著重新判斷 */
   const nameCol = computed<number>({
     get: () => {
@@ -113,25 +115,75 @@ export function useBatch(locale: Locale = 'zh-TW') {
   })
 
   // 貼上的內容變了，使用者選過的還算不算：
-  // - 有欄名列：欄名一樣就照舊，不一樣就重新判斷（自己勾「第一列是欄名」、第一列後來換成資料，也算不一樣）
-  // - 沒有欄名列：只改了幾個字才照舊
+  // - 有欄名列而且欄名一樣，或沒有欄名列、只改了幾個字：都照舊（網址欄多了或少了的除外）
+  // - 換了一份：「第一列是欄名」重新判斷；選過的欄看 carryOver
+  // - 只有一列不一樣，是在框裡改字（或復原）：不看網址欄有沒有變，改到一半的網址暫時不像網址
   // 清空的那一下（只剩換行也算）先留著：很多人是先清掉再貼同一種表。
   let lastText = ''
   let lastFirst = ''
   let lastHeader = ''
+  let cleared = false
+  interface Shape { heads: string[]; kinds: CellKind[] }
+  let lastShape: Shape | null = null
+  const shape = (): Shape => ({
+    heads: (headerCells.value ?? []).map(c => c.trim()),
+    kinds: columnKinds(table.value.rows, headerIndex.value),
+  })
+  /** 列數一樣，最多一列不一樣，其他列都沒動（只有一列的清單換掉那一列，不算） */
+  function onlyOneLineDiffers(before: string, after: string): boolean {
+    const a = before.split('\n')
+    const b = after.split('\n')
+    const kept = a.filter((line, i) => line === b[i]).length
+    return a.length === b.length && kept >= 1 && kept >= a.length - 1
+  }
+  /** 網址欄多了、少了或換了位置：欄名一樣的看那一欄，沒有就看同一個位置。整欄還沒填的不算少了 */
+  function linksChanged(now: Shape, last: Shape): boolean {
+    const kindIn = (other: Shape, head: string | undefined, i: number) => {
+      const same = head ? other.heads.indexOf(head) : -1
+      return other.kinds[same >= 0 ? same : i]
+    }
+    return now.kinds.some((kind, i) => kind === 'link' && kindIn(last, now.heads[i], i) !== 'link')
+      || last.kinds.some((kind, i) => kind === 'link' && !['link', 'blank', 'placeholder'].includes(kindIn(now, last.heads[i], i) ?? 'none'))
+  }
+  /**
+   * 上一份選的欄在這一份是第幾欄：先找欄名一樣的，再看欄數一樣、同一個位置放的還是同一種東西；都不是就回 null。
+   * 網址欄多了、少了或換了位置（上一份是名單，這一份多了報名網址），就不是同一種清單。
+   */
+  function carryOver(column: number | null): number | null {
+    if (column === null || !lastShape) return null
+    const now = shape()
+    if (linksChanged(now, lastShape)) return null
+    const head = lastShape.heads[column]
+    if (head && now.heads.filter(h => h === head).length === 1) return now.heads.indexOf(head)
+    if (now.kinds.length !== lastShape.kinds.length) return null
+    return column < 0 || now.kinds[column] === lastShape.kinds[column] ? column : null
+  }
   watch(pasteText, (next, prev) => {
     if (prev.trim()) lastText = prev
-    if (!next.trim() || (picked.hasHeader === null && picked.content === null && picked.name === null)) return
+    if (!next.trim()) { cleared = true; return }
+    const fresh = cleared
+    cleared = false
+    if (picked.hasHeader === null && picked.content === null && picked.name === null) return
     // 自己取消勾選、第一列後來換成認得的欄名
     if (picked.hasHeader === false && detected.value.index >= 0 && rowKey(table.value.rows[firstRow.value]) !== lastFirst) picked.hasHeader = null
     const header = rowKey(headerCells.value)
-    if (header || lastHeader ? header === lastHeader : isSmallEdit(lastText, next)) return
-    Object.assign(picked, { hasHeader: null, content: null, name: null })
+    const edited = isSmallEdit(lastText, next)
+    const typing = !fresh && onlyOneLineDiffers(lastText, next)
+    const same = header || lastHeader ? header === lastHeader : edited || typing
+    if (same && (typing || !lastShape || !linksChanged(shape(), lastShape))) {
+      if (fresh || (!edited && !typing)) reused.value = picked.content !== null
+      return
+    }
+    picked.hasHeader = null
+    picked.content = carryOver(picked.content)
+    picked.name = picked.content === null ? null : carryOver(picked.name)
+    reused.value = picked.content !== null
   }, { flush: 'sync' })
   watch([table, hasHeader], () => {
     if (firstRow.value < 0) return
     lastFirst = rowKey(table.value.rows[firstRow.value])
     lastHeader = rowKey(headerCells.value)
+    lastShape = shape()
   })
 
   /** 下拉選單裡的欄名：有欄名列就寫欄名，沒有就寫第一個值當例子（內容欄、檔名欄、標籤上的字共用） */
@@ -141,6 +193,14 @@ export function useBatch(locale: Locale = 'zh-TW') {
     const first = table.value.rows.find((cells, r) => r > headerIndex.value && (cells[i] ?? '').trim())?.[i]?.trim() ?? ''
     return { index: i, label: t.columnSample(columnLetter(i), first ? clip(first, 18) : '') }
   }))
+
+  /** 用哪一欄做成碼、前 3 個值：寫在張數和下載、列印按鈕旁邊，選錯欄時看得到 */
+  const usedColumn = computed<string | null>(() => {
+    if (mode.value !== 'paste' || contentCol.value < 0 || !ready.value.length) return null
+    const values = ready.value.map(r => r.value)
+    return t.usedColumn(contentCol.value + 1, columnLetter(contentCol.value), clip(headerCells.value?.[contentCol.value]?.trim() ?? '', 18),
+      values.slice(0, FIRST_ITEMS).map(v => clip(v, 40)), values.length > FIRST_ITEMS, reused.value)
+  })
 
   /** 「第幾列」的說法跟著輸入方式：貼上是列、每行一筆是行、連號是第幾筆（英文分單複數） */
   const lineUnit = computed<LineUnit>(() => LINE_UNITS[locale][mode.value])
@@ -314,7 +374,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
     template, symbology, ec, onError, output, format, qrSize, barcodeScale,
     table, headerIndex, headerCells, columns, sequence, sequenceShown, sourceRows, tooMany, linesLookTabular,
     templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
-    askColumn, firstItems, rowCount, keepFirstRow, contentReview,
+    askColumn, usedColumn, reused, firstItems, rowCount, keepFirstRow, contentReview,
     previewTiles, busy, progress, status, exportError, download, cancel,
   }
 }

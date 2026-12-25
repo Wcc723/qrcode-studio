@@ -169,6 +169,8 @@ async function runTables(browser, name, options, tables) {
     check(`[${name}] 題目 ${q.id} ${q.scene}：每一張讀回來都是那一欄`, ok, ok ? '' : `讀到 ${JSON.stringify(got.texts.slice(0, 3))}`)
     check(`[${name}] 題目 ${q.id} ${q.scene}：畫面上的前 3 筆就是做出來的`, firsts.length === Math.min(3, got.texts.length) && firsts.every((f, i) => (f.includes('…') ? got.texts[i].startsWith(f.split('…')[0]) : f === got.texts[i])))
     codes += got.texts.length
+    // 自己選過欄之後，下一份同樣欄數的會照用；每一題要驗的是自動判斷，所以先貼一份只有一欄字的，讓它忘掉
+    if (chosen < 0) await t(page, 'batch-paste').fill('備註\n待確認')
   }
   check(`[${name}] ${tables.length} 份表格、${codes} 張碼，沒有錯誤`, codes > 0 && errors.length === 0, errors.join('；').slice(0, 160))
   await context.close()
@@ -192,7 +194,17 @@ async function runSteps(browser, name, options) {
   await paste('網址\t名稱\nhttps://example.com/x\t總店\nhttps://example.com/y\t分店\nhttps://example.com/z\t倉庫')
   check(`[${name}] 再貼欄名一樣的一份：照他選過的`, same(await texts('kept'), ['總店', '分店', '倉庫']))
   await paste('品名\t貨號\n綠茶\tG-01\n紅茶\tG-02')
-  check(`[${name}] 換成欄名不一樣的一份：重新判斷`, same(await texts('reset'), ['G-01', 'G-02']))
+  check(`[${name}] 欄數一樣、同一個位置不是網址：重新判斷`, same(await texts('reset'), ['G-01', 'G-02']))
+
+  // 沒有欄名、旁邊也有像編號的欄：先問；選過之後，下一班照選過的欄，下載鈕上面寫出來
+  await paste('1130101\t王小明\tA1\n1130102\t李小華\tA2\n1130103\t陳大文\tA3')
+  check(`[${name}] 學號旁邊有座位：請使用者選，選之前不能下載`, await t(page, 'batch-ask-column').isVisible() && await t(page, 'batch-download').isDisabled())
+  await t(page, 'batch-content-col').selectOption('0')
+  check(`[${name}] 選了學號：做成碼的是學號`, same(await texts('ask'), ['1130101', '1130102', '1130103']))
+  await paste('1130201\t張家豪\tB1\n1130202\t林美玲\tB2\n1130203\t吳雅婷\tB3\n1130204\t周志明\tB4')
+  const used = (await t(page, 'batch-download-column').innerText()).trim()
+  check(`[${name}] 再貼下一班：照上次選的欄，下載鈕上面寫出來`, used === '照你上次選的第 1 欄（A 欄）做成碼：1130201、1130202、1130203…'
+    && same(await texts('again'), ['1130201', '1130202', '1130203', '1130204']), used)
 
   const tableRows = Array.from({ length: 12 }, (_, i) => `${i + 1}\thttps://example.com/t/${i + 1}`)
   await paste(`吧台\thttps://example.com/t/bar\n${tableRows.join('\n')}`)
