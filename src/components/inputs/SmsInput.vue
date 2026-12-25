@@ -3,6 +3,7 @@ import HelpTip from '../HelpTip.vue'
 import { reactive, watch, useId } from 'vue'
 import FieldMessage from './FieldMessage.vue'
 import { buildSms, type SmsInputData } from '@/pure/buildSms'
+import { phoneProblemText } from '@/pure/phoneNumber'
 import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
 const props = defineProps<{ initial?: SmsInputData }>()
@@ -12,7 +13,7 @@ watch(f, () => emit('update:payload', buildSms({ ...f })), { immediate: true, de
 const empty = () => !f.number.trim()
 const { shown, flush } = useFieldMessage(() => ({ ...f }), () => {
   if (empty()) return f.message ? '還沒填號碼。' : null
-  return buildSms({ ...f }) ? null : '請填一支電話號碼，只收數字，最前面可以加 +。寫了 +886 就不用再加開頭的 0。'
+  return phoneProblemText(f.number, 'sms')
 })
 </script>
 <template>

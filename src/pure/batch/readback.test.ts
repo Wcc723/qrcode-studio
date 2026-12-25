@@ -16,9 +16,12 @@ import { loadZXingReader, READER_OPTIONS } from '@/utils/zxing-reader'
 import { toScanFormat } from '../scanFormats'
 import { paintPlan, type PlanCanvas, type RasterPlan } from '../raster'
 import { artifactPlan, artifactSvg, type ArtifactSettings } from './artifact'
-import { checkRows, rowsFromLines, rowsFromSequence, assignFileNames, type BatchSymbology, type ReadyRow } from './rows'
+import { checkRows, rowsFromLines, rowsFromSequence, rowsFromTable, assignFileNames, type BatchSymbology, type ReadyRow } from './rows'
 import { buildSequence } from './sequence'
 import { zipParts } from './zip'
+import { detectHeaderRow, guessColumns } from './columns'
+import { CODE39_CHARSET } from '../validateBarcode'
+import tables from '../../../test/fixtures/batch/tables.json'
 import { concat, readZip } from '../../../test/helpers/zip'
 
 const LOCAL_WASM = join(process.cwd(), 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm')
@@ -61,9 +64,9 @@ async function svgPixels(svg: Uint8Array, density: number): Promise<Pixels> {
   return { data: out, width: info.width, height: info.height, colorSpace: 'srgb' }
 }
 
-async function readOne(pixels: Pixels) {
+async function readOne(pixels: Pixels, options = READER_OPTIONS) {
   const zxing = await loadZXingReader(offlineOverrides)
-  const results = await zxing.readBarcodes(pixels as unknown as ImageData, READER_OPTIONS)
+  const results = await zxing.readBarcodes(pixels as unknown as ImageData, options)
   expect(results, '應該剛好讀到一個碼').toHaveLength(1)
   return { format: toScanFormat(results[0]!.format, results[0]!.text), text: results[0]!.text, bytes: results[0]!.bytes }
 }
@@ -162,21 +165,46 @@ describe('批次產物回讀：每種碼制的 SVG 與 PNG 都讀得回原本的
   }, 30_000)
 })
 
-describe('Code 39 的 $ / + %：合法但讀回來會變', () => {
-  // 這幾筆是合法的 Code 39，照樣產生；但掃描器會把 $ / + % 跟下一個字合起來讀（Full ASCII），讀回來的值變了。
-  // 批次頁的「檢查結果」因此一律提醒（data-test="batch-code39-shift"），這裡鎖住提醒存在的理由。
-  it('Code 39 含 $ / + % 時，讀回來的值跟原本不一樣', async () => {
-    const lines = ['A/B', 'TP+G01', 'AB$E1', 'X%U']
-    const ready = checkRows(rowsFromLines(lines.join('\n')), { symbology: 'code39', ec: 'M', template: '' })
-      .filter((r): r is ReadyRow => r.ok)
-    expect(ready.map(r => r.normalized)).toEqual(lines)
-    const texts: string[] = []
-    for (const r of ready) {
-      const got = await readOne(rasterize(artifactPlan(r.normalized, { symbology: 'code39', ec: 'M', qrSize: 600, barcodeScale: 4 })!))
-      expect(got.format).toBe('code39')
-      texts.push(got.text)
+describe('Code 39 的 $ / + %：讀得回原樣的才做', () => {
+  const PNG: ArtifactSettings = { symbology: 'code39', ec: 'M', qrSize: 600, barcodeScale: 2 }
+  /** 掃描器開著擴充模式（Full ASCII）時讀到的內容：`Code39` 會連擴充模式一起猜，本站的掃描器用 Code39Std 不猜 */
+  const EXTENDED = { ...READER_OPTIONS, formats: ['Code39' as const] }
+  const extended = async (value: string) => (await readOne(rasterize(artifactPlan(value, PNG)!), EXTENDED)).text
+
+  it('符號後面接任何一個字：接英文字母一律擋下，沒擋的都讀得回原樣', async () => {
+    for (const sign of '$/+%') {
+      for (const next of CODE39_CHARSET) {
+        const value = `A1${sign}${next}2`
+        const [row] = checkRows([{ line: 1, value, name: null }], { symbology: 'code39', ec: 'M', template: '' })
+        const read = await extended(value)
+        expect(row!.ok, value).toBe(!/[A-Z]/.test(next))
+        expect(read === value, value).toBe(row!.ok)
+      }
     }
-    // 讀取器把控制字元寫成 <ENQ>、<NUL> 這樣的文字
-    expect(texts).toEqual(['A"', 'TPg01', 'AB<ENQ>1', 'X<NUL>'])
+  }, 60_000)
+
+  it('擋下來的換成 Code 128 就讀得回來', async () => {
+    for (const value of ['112/A01', 'TP+G01', 'AB$E1', 'X%U']) {
+      const [row] = checkRows([{ line: 1, value, name: null }], { symbology: 'code128', ec: 'M', template: '' })
+      expect(row!.ok && (await readOne(rasterize(artifactPlan(row!.normalized, { ...PNG, symbology: 'code128' })!))).text).toBe(value)
+    }
   }, 30_000)
+})
+
+describe('常見表格：每一題做成碼再讀回來，跟那一欄的字一樣', () => {
+  it('test/fixtures/batch/tables.json 的每一列', async () => {
+    let codes = 0
+    for (const q of tables as { id: string; rows: string[][]; content: number | string }[]) {
+      const headerIndex = detectHeaderRow(q.rows).index
+      const { content, name } = guessColumns(q.rows, headerIndex)
+      if (content < 0) continue
+      for (const row of checkRows(rowsFromTable({ rows: q.rows }, { headerIndex, content, name }), { symbology: 'qr', ec: 'M', template: '' })) {
+        if (!row.ok) { expect(q.rows[row.line - 1]![content]!.trim(), q.id).toBe(''); continue }
+        const got = await readOne(rasterize(artifactPlan(row.normalized, { symbology: 'qr', ec: 'M', qrSize: 300, barcodeScale: 2 })!))
+        expect(got.text, `${q.id} 第 ${row.line} 列`).toBe(q.rows[row.line - 1]![content]!.trim())
+        codes += 1
+      }
+    }
+    expect(codes).toBeGreaterThan(500)
+  }, 120_000)
 })

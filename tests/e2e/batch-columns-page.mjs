@@ -1,0 +1,285 @@
+#!/usr/bin/env node
+/**
+ * 批次產生：貼上常見的表格，下載 ZIP、拆開、每一張讀回來，跟該做成碼的那一欄逐字比對（build 之後跑，不綁進 build）：
+ *
+ *     npm run build && node tests/e2e/batch-columns-page.mjs
+ *     BATCH_PAGE_TARGET=live PLAYWRIGHT_MODULE=/path/to/node_modules/playwright node tests/e2e/batch-columns-page.mjs
+ *
+ * - 題目是 test/fixtures/batch/tables.json。同一頁連續貼，不重新整理：上一份的選擇不能留到下一份。
+ * - 答案只看題目檔，不看畫面選了哪一欄。分不出來的題目要不能下載，選了欄才做得出來。
+ * - 桌機跑全部，手機跑三分之一。另外走一遍：使用者自己選過的欄、第一列沒有做成碼、Code 39、太長的條碼、掃描器。
+ * - 網頁用正式網址開，內容由這支程式回（預設是 dist，live 是現在線上的版本）；其他網站的請求一律擋掉，不會進統計。
+ * - BATCH_PAGE_OUT=資料夾：把每一張 PNG 和對照表（expect.json）存下來，可以再用別的解碼程式讀一次。
+ *
+ * Playwright 不是本 repo 的相依：用 PLAYWRIGHT_MODULE 指定，或裝在旁邊的專案裡。沒有內建的 Chromium 就用電腦上的 Chrome。
+ */
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import sharp from 'sharp'
+import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+const LIVE = process.env.BATCH_PAGE_TARGET === 'live'
+const OUT = process.env.BATCH_PAGE_OUT
+const HOST = 'www.pocketool.app'
+const BASE = `https://${HOST}/qrcode-studio`
+const TABLES = JSON.parse(readFileSync(join(ROOT, 'test/fixtures/batch/tables.json'), 'utf8'))
+const LONG = `https://example.com/forms/${'a'.repeat(99)}`
+
+const wasm = readFileSync(join(ROOT, 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm'))
+prepareZXingModule({ overrides: { wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) } })
+
+function loadPlaywright() {
+  const require = createRequire(join(ROOT, 'package.json'))
+  for (const c of ['playwright', '@playwright/test', process.env.PLAYWRIGHT_MODULE].filter(Boolean)) {
+    try {
+      const pw = require(c)
+      if (pw.chromium) return pw
+    } catch {
+      // 換下一個
+    }
+  }
+  throw new Error('找不到 Playwright：用 PLAYWRIGHT_MODULE=/path/to/node_modules/playwright 指定')
+}
+
+const results = []
+function check(name, ok, detail = '') {
+  results.push(Boolean(ok))
+  if (!ok || !/^\[[^\]]+\] 題目/.test(name)) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail !== '' ? `  (${detail})` : ''}`)
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+/* ---------- 網頁：由這裡回 ---------- */
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.webmanifest': 'application/manifest+json' }
+const cache = new Map()
+async function download(url) {
+  if (!cache.has(url)) {
+    cache.set(url, fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' } }).then(async (r) => ({ status: r.status, contentType: r.headers.get('content-type') ?? 'application/octet-stream', body: Buffer.from(await r.arrayBuffer()) })))
+  }
+  return cache.get(url)
+}
+function fromDist(pathname) {
+  let file = join(ROOT, 'dist', decodeURIComponent(pathname))
+  try {
+    if (statSync(file).isDirectory()) file = join(file, 'index.html')
+    return { status: 200, contentType: TYPES[extname(file)] ?? 'application/octet-stream', body: readFileSync(file) }
+  } catch {
+    return { status: 404, contentType: 'text/plain', body: '' }
+  }
+}
+async function open(browser, options, path) {
+  const context = await browser.newContext({ locale: 'zh-TW', serviceWorkers: 'block', acceptDownloads: true, ...options })
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.protocol === 'blob:') return route.continue()
+    if (url.hostname !== HOST || url.pathname.startsWith('/cdn-cgi/')) return route.abort()
+    return route.fulfill(LIVE ? await download(url.href.split('#')[0]) : fromDist(url.pathname))
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' })
+  // 頁面是預先產生的 HTML，程式接手之前貼上不會有反應
+  await page.waitForFunction(() => document.querySelector('#app')?.__vue_app__, null, { timeout: 30_000 })
+  return { context, page, errors }
+}
+
+/* ---------- ZIP 與讀回 ---------- */
+
+/** 只讀不壓縮的 ZIP（本站只寫這一種） */
+function unzip(buf) {
+  const eocd = buf.length - 22
+  if (buf.readUInt32LE(eocd) !== 0x06054b50) throw new Error('ZIP 結尾不對')
+  const out = []
+  let p = buf.readUInt32LE(eocd + 16)
+  for (let i = 0; i < buf.readUInt16LE(eocd + 10); i++) {
+    const size = buf.readUInt32LE(p + 24)
+    const nameLength = buf.readUInt16LE(p + 28)
+    const local = buf.readUInt32LE(p + 42)
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28)
+    out.push({ name: buf.toString('utf8', p + 46, p + 46 + nameLength), data: buf.subarray(start, start + size) })
+    p += 46 + nameLength + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32)
+  }
+  return out
+}
+async function read(png, formats) {
+  const { data, info } = await sharp(png).flatten({ background: '#ffffff' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const found = await readBarcodes({ data: new Uint8ClampedArray(data), width: info.width, height: info.height }, { formats, tryHarder: true, maxNumberOfSymbols: 4 })
+  return found.length === 1 ? found[0].text : `（讀到 ${found.length} 個碼）`
+}
+const saved = []
+const again = []
+async function readZip(page, tag, formats = ['QRCode']) {
+  if (await t(page, 'batch-download').isDisabled()) throw new Error(`${tag}：不能下載，${await t(page, 'batch-blocker').innerText().catch(() => '沒有寫原因')}`)
+  const press = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }).catch(() => null), t(page, 'batch-download').click()])
+    return file
+  }
+  let file = await press()
+  // 連續下載很多次時，瀏覽器偶爾會不給檔案（網頁已經送出）。再按一次，次數最後列出來
+  if (!file) { again.push(tag); file = await press() }
+  if (!file) throw new Error(`${tag}：按了兩次下載都沒有檔案，${await t(page, 'batch-status').innerText().catch(() => '')}`)
+  const files = unzip(readFileSync(await file.path()))
+  const texts = await Promise.all(files.map((f) => read(f.data, formats)))
+  if (OUT) {
+    files.forEach((f, i) => {
+      const name = `${tag}-${i + 1}.png`.replace(/[^\w.-]+/g, '_')
+      writeFileSync(join(OUT, name), f.data)
+      saved.push({ file: name, name: f.name, text: texts[i] })
+    })
+  }
+  return { names: files.map((f) => f.name), texts }
+}
+
+/* ---------- 批次 ---------- */
+
+const t = (page, id) => page.locator(`[data-test=${id}]`)
+/** 選項的 input 藏在標籤裡，使用者按的是標籤 */
+const choose = (page, id) => page.locator('label', { has: t(page, id) }).click()
+const cell = (s) => (/[\t\n"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+const tsv = (rows) => rows.map((r) => r.map(cell).join('\t')).join('\r\n')
+
+async function runTables(browser, name, options, tables) {
+  const { context, page, errors } = await open(browser, options, '/batch/')
+  await t(page, 'batch-qr-size').selectOption('300')
+  let codes = 0
+  for (const q of tables) {
+    await t(page, 'batch-paste').fill(tsv(q.rows))
+    let answers = [q.content, ...q.alsoOk]
+    const chosen = Number(await t(page, 'batch-content-col').inputValue())
+    if (chosen < 0) {
+      const blocked = await t(page, 'batch-download').isDisabled()
+      check(`[${name}] 題目 ${q.id} ${q.scene}：請使用者選，選之前不能下載`, answers.includes('ask') && blocked && await t(page, 'batch-ask-column').isVisible())
+      // 選最後一個有字的欄
+      const last = q.rows.at(-1).findLastIndex((c) => c.trim())
+      await t(page, 'batch-content-col').selectOption(String(last))
+      answers = [last]
+    }
+    const data = q.rows.slice(q.header ? q.titles + 1 : 0)
+    const wanted = answers.filter((a) => a !== 'ask').map((a) => data.map((r) => (r[a] ?? '').trim()).filter(Boolean))
+    // 有空格的表：略過那幾列，其他照做
+    if (await t(page, 'batch-on-error-skip').count()) await t(page, 'batch-on-error-skip').check()
+    const firsts = await t(page, 'batch-first-content').allTextContents()
+    const got = await readZip(page, `${name}-${q.id}`)
+    // 欄名認不出來、當成資料的：多做一張可以，少做不行
+    const ok = wanted.some((w) => same(w, got.texts) || (q.headerKept && same(w, got.texts.slice(1))))
+    check(`[${name}] 題目 ${q.id} ${q.scene}：每一張讀回來都是那一欄`, ok, ok ? '' : `讀到 ${JSON.stringify(got.texts.slice(0, 3))}`)
+    check(`[${name}] 題目 ${q.id} ${q.scene}：畫面上的前 3 筆就是做出來的`, firsts.length === Math.min(3, got.texts.length) && firsts.every((f, i) => (f.includes('…') ? got.texts[i].startsWith(f.split('…')[0]) : f === got.texts[i])))
+    codes += got.texts.length
+  }
+  check(`[${name}] ${tables.length} 份表格、${codes} 張碼，沒有錯誤`, codes > 0 && errors.length === 0, errors.join('；').slice(0, 160))
+  await context.close()
+}
+
+async function runSteps(browser, name, options) {
+  const { context, page, errors } = await open(browser, options, '/batch/')
+  const paste = (text) => t(page, 'batch-paste').fill(text)
+  const texts = async (tag, formats) => (await readZip(page, `${name}-${tag}`, formats)).texts
+  await t(page, 'batch-qr-size').selectOption('300')
+
+  await paste('名稱\t財產編號\n筆電\tTP-0001\n投影機\tTP-0002')
+  check(`[${name}] 名稱在前、編號在後：做成碼的是編號`, same(await texts('asset'), ['TP-0001', 'TP-0002']))
+  await paste('活動名稱\t活動內容\t報名網址\n插花\t認識花材\thttps://example.com/e/1\n烘焙\t做餅乾\thttps://example.com/e/2')
+  check(`[${name}] 有「活動內容」也有「報名網址」：做成碼的是網址`, same(await texts('event'), ['https://example.com/e/1', 'https://example.com/e/2']))
+  await paste('網址\t名稱\nhttps://example.com/c\t門市一\nhttps://example.com/d\t門市二')
+  check(`[${name}] 同一頁再貼欄的順序相反的一份：還是網址`, same(await texts('swap'), ['https://example.com/c', 'https://example.com/d']))
+
+  await t(page, 'batch-content-col').selectOption('1')
+  check(`[${name}] 自己選了名稱欄：照做，並且提醒`, await t(page, 'batch-words').isVisible() && same(await texts('picked'), ['門市一', '門市二']))
+  await paste('網址\t名稱\nhttps://example.com/x\t總店\nhttps://example.com/y\t分店\nhttps://example.com/z\t倉庫')
+  check(`[${name}] 再貼欄名一樣的一份：照他選過的`, same(await texts('kept'), ['總店', '分店', '倉庫']))
+  await paste('品名\t貨號\n綠茶\tG-01\n紅茶\tG-02')
+  check(`[${name}] 換成欄名不一樣的一份：重新判斷`, same(await texts('reset'), ['G-01', 'G-02']))
+
+  const tableRows = Array.from({ length: 12 }, (_, i) => `${i + 1}\thttps://example.com/t/${i + 1}`)
+  await paste(`吧台\thttps://example.com/t/bar\n${tableRows.join('\n')}`)
+  const bar = await texts('bar')
+  check(`[${name}] 第一列就有網址：13 列做 13 張，第一列沒有少`, bar.length === 13 && bar[0] === 'https://example.com/t/bar' && (await t(page, 'batch-count').innerText()).trim() === '貼了 13 列，會做 13 張。')
+  await paste('外帶\nA1\nA2\nA3')
+  const unsure = await t(page, 'batch-header-unsure').innerText()
+  await t(page, 'batch-keep-first-row').click()
+  check(`[${name}] 不確定的第一列：寫出來，按一下就補上`, unsure.includes('「外帶」當成欄名，沒有做成碼') && same(await texts('first-row'), ['外帶', 'A1', 'A2', 'A3']))
+
+  await choose(page, 'batch-sym-code39')
+  await paste('112/A01\nTP+G01\nTP-0001')
+  check(`[${name}] Code 39 做不到的字：不做，說明原因並建議 Code 128`, await t(page, 'batch-download').isDisabled() && /「\/A」[\s\S]*Code 128/.test(await t(page, 'batch-issues').innerText()))
+  await paste('TP-0001\nNT$500\n1/2\n+886-2\n50%')
+  check(`[${name}] Code 39 做得到的字：讀回來一樣`, same(await texts('code39', ['Code39']), ['TP-0001', 'NT$500', '1/2', '+886-2', '50%']))
+  await choose(page, 'batch-sym-code128')
+  await paste('112/A01\nTP+G01\nTP-0001')
+  check(`[${name}] 換成 Code 128：讀回來一樣`, same(await texts('code128', ['Code128']), ['112/A01', 'TP+G01', 'TP-0001']))
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  check(`[${name}] 批次頁沒有橫向捲動、沒有錯誤`, wide <= 0 && errors.length === 0, errors.join('；').slice(0, 160))
+  await context.close()
+
+  const barcode = await open(browser, options, '/barcode/')
+  await choose(barcode.page, 'bc-radio-code128')
+  await t(barcode.page, 'bc-value').fill(LONG)
+  check(`[${name}] 125 個字的網址做 Code 128：沒有被切短，擋下來寫超過幾個字`, (await t(barcode.page, 'bc-value').inputValue()) === LONG && (await t(barcode.page, 'bc-error').innerText()).includes('超過 45 個') && await t(barcode.page, 'dl-png').isDisabled())
+  // 用貼的：以前是瀏覽器在貼上時切掉
+  await t(barcode.page, 'bc-value').fill('')
+  await t(barcode.page, 'bc-value').focus()
+  await barcode.page.keyboard.insertText(LONG)
+  check(`[${name}] 用鍵盤輸入法送進去也一樣`, (await t(barcode.page, 'bc-value').inputValue()) === LONG && await t(barcode.page, 'dl-png').isDisabled())
+  await barcode.context.close()
+
+  // 掃描器：外面做的 Code 39
+  const scan = await open(browser, options, '/scan/')
+  await scan.page.locator('#scan-file-input').setInputFiles({ name: 'label.png', mimeType: 'image/png', buffer: await code39('112/A01') })
+  await t(scan.page, 'scan-single').waitFor({ timeout: 20_000 })
+  check(`[${name}] 掃 Code 39 的 112/A01：先給條碼上實際的字，另一種讀法寫在下面`, (await t(scan.page, 'scan-result-text').innerText()).trim() === '112/A01' && (await t(scan.page, 'scan-full-ascii').innerText()).includes('112!01'))
+  await scan.context.close()
+}
+
+/** 自己畫 Code 39，不經過本站的編碼器：每個字 9 條，n 窄 w 寬 */
+const CODE39 = { 0: 'nnnwwnwnn', 1: 'wnnwnnnnw', 2: 'nnwwnnnnw', '/': 'nwnwnnnwn', A: 'wnnnnwnnw', '*': 'nwnnwnwnn' }
+async function code39(text) {
+  let x = 40
+  const bars = []
+  for (const ch of `*${text}*`) {
+    ;[...CODE39[ch]].forEach((c, i) => {
+      const w = c === 'w' ? 9 : 3
+      if (i % 2 === 0) bars.push(`<rect x="${x}" y="30" width="${w}" height="160"/>`)
+      x += w
+    })
+    x += 3
+  }
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${x + 40}" height="220"><rect width="100%" height="100%" fill="#fff"/>${bars.join('')}</svg>`)).png().toBuffer()
+}
+
+/* ---------- 跑 ---------- */
+
+if (OUT) mkdirSync(OUT, { recursive: true })
+const pw = loadPlaywright()
+const DESKTOP = { viewport: { width: 1280, height: 800 } }
+const PHONE = { viewport: { width: 390, height: 664 }, hasTouch: true }
+const launch = {
+  chromium: () => pw.chromium.launch().catch(() => pw.chromium.launch({ channel: 'chrome' })),
+  webkit: () => pw.webkit.launch(),
+}
+const half = Math.ceil(TABLES.length / 2)
+await Promise.all((process.env.BATCH_PAGE_BROWSERS ?? 'chromium,webkit').split(',').map(async (engine) => {
+  const browser = await launch[engine]()
+  try {
+    const phone = { ...PHONE, ...(engine === 'chromium' ? { isMobile: true } : {}) }
+    await Promise.all([
+      runTables(browser, `${engine} 電腦 1`, DESKTOP, TABLES.slice(0, half)),
+      runTables(browser, `${engine} 電腦 2`, DESKTOP, TABLES.slice(half)),
+      runTables(browser, `${engine} 手機`, phone, TABLES.filter((_, i) => i % 3 === 0)),
+      runSteps(browser, `${engine} 電腦`, DESKTOP),
+      runSteps(browser, `${engine} 手機`, phone),
+    ])
+  } catch (e) {
+    check(`[${engine}] 跑完`, false, e.message.split('\n')[0])
+  } finally {
+    await browser.close()
+  }
+}))
+if (OUT) writeFileSync(join(OUT, 'expect.json'), JSON.stringify(saved))
+if (again.length) console.log(`按第二次才有檔案：${again.length} 次（${again.slice(0, 5).join('、')}）`)
+const failed = results.filter((ok) => !ok).length
+console.log(`${results.length - failed}/${results.length} 通過`)
+process.exit(failed ? 1 : 0)

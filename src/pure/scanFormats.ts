@@ -15,8 +15,11 @@ export const SCAN_FORMATS = ['qrcode', 'code128', 'ean13', 'ean8', 'code39', 'it
 /**
  * 傳給 `readBarcodes({ formats })` 的 zxing-wasm v3 正式名稱。
  * 限定 formats 有實際過濾效果：不在清單內的符號學會直接回空陣列（實測 DataMatrix／Aztec／Code 93）。
+ *
+ * Code 39 用 `Code39Std`（照條碼上的字讀），不用 `Code39`：那個會連擴充模式一起猜，把 $ / + % 加英文字母合成一個字，
+ * 電子發票的手機條碼 /E7E6888 會讀成 %7E6888。擴充讀法由 code39.ts 另外算出來，寫在結果下面。
  */
-export const READER_FORMATS = ['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39', 'ITF14'] as const
+export const READER_FORMATS = ['QRCode', 'Code128', 'EAN13', 'EAN8', 'Code39Std', 'ITF14'] as const
 
 const LABELS: Record<ScanFormat, string> = {
   qrcode: 'QR Code',

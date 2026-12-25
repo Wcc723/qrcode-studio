@@ -16,9 +16,21 @@
   少一條，畫面就會一直停在「正在產生」（`batch-export.test.ts`、`BatchTool.test.ts`）。
 - **單次上限 `BATCH_MAX_ROWS`**（`src/pure/batch/rows.ts`，註解有實測數字）。要調高或加更大的圖片大小，先在 Chromium 與 WebKit
   實測 2,000 張 PNG 的時間與 ZIP 大小。
-- **Code 39 的 $ / + % 一律提醒，不擋下載。** 掃描器會把它們跟下一個字合起來讀（`A/B` 讀成 `A"`），批次一次印幾百張，
-  不講就是整批讀錯。判斷用 `src/pure/validateBarcode.ts` 的 `CODE39_SHIFT_CHARS`，條碼產生器與批次共用；提醒在「檢查結果」
-  （`data-test="batch-code39-shift"`），`helpNotes.test.ts` 鎖它看得到，`readback.test.ts` 鎖讀回值真的會變。
+- **選錯欄沒有錯誤訊息，只會整批印出內容不對的碼**（`src/pure/batch/columns.ts`）：
+  - 先看值、再看欄名：值真的是網址的欄 > 像編號的欄；分不出來回 -1，畫面請使用者選，不能下載。**不默默用第一欄。**
+  - 第一列只要有一格是網址就是資料；拿不準時也當成資料：多做一張「欄名」在前 3 筆看得到，少做一張看不出來。
+    從底下的值推出來的欄名（`sure: false`），畫面寫出那一列沒有做成碼，旁邊放「這一列也要做」。
+  - 換了一份資料就重新判斷（`useBatch.ts` 的 `picked`）；使用者自己選過，而且欄名一樣（沒有欄名列的是只改了幾個字）時，照他選的。
+  - 「檢查結果」一律列出：貼了幾列、會做幾張（有問題的列還擋著時寫「目前可以做」）、少做的原因，前 3 筆「檔名 → 掃出來的內容」，內容像名稱或混了別種東西時的提醒。
+  - 常見表格與答案在 `test/fixtures/batch/tables.json`（300 份，繁中與英文）：`columns.test.ts` 驗選欄，`readback.test.ts` 每一列做成碼再讀回來。
+    答案照使用者要的標，改規則時不要改答案去配合程式；遇到選錯的表就加一題。
+    瀏覽器裡走一遍用 `tests/e2e/batch-columns-page.mjs`：同一頁連續貼，下載 ZIP 拆開，每一張讀回來比對。
+- **Code 39 的 $ / + % 後面緊接英文字母時擋下，建議 Code 128。** 標準模式照字面讀，擴充模式（Full ASCII）合成一個字
+  （`112/A01` 讀成 `112!01`），條碼上沒有記號說是哪一種，所以不保證讀得回原樣。後面接數字、空白、其他符號或結尾的照做。
+  例外是電子發票的手機條碼（/ 加 7 碼，`/E7E6888`）：規定用 Code 39，店家照字面讀，照做。
+  判斷在 `src/pure/validateBarcode.ts`（`code39Pair`），條碼產生器與批次共用；`readback.test.ts` 把符號後面接 43 個字的組合全部讀回來，
+  擋下的剛好就是會變的那些。
+- **太長的內容不能切短**：條碼的輸入框不設 `maxlength`，瀏覽器會默默切掉貼上的字，照樣做出內容不完整的條碼。由檢查擋下，寫出超過幾個字。
 - **靜區與畫法**：見 `docs/quiet-zone.md` 的「批次產生」。PNG 的畫法（`src/pure/raster.ts`）與條碼產生器的單張下載共用。
   `src/pure/batch/readback.test.ts` 把每種碼制的 SVG 與 PNG 用自架的 zxing-wasm 讀回來，改編碼、留白或畫法時要綠。
 
@@ -90,7 +102,7 @@
 | `src/composables/useBatch.ts` | 狀態與推導：三種輸入、範本、逐列檢查、檔名、預覽、匯出、輸出方式 |
 | `src/composables/useBatchLabels.ts` | 標籤紙的狀態：型號或自訂、起始格、份數、每格的字、字型、內縮、位移、排好的每一頁、提醒與擋下的原因、列印 |
 | `src/pure/batch/copy.ts` | 批次頁畫面上的字（繁中與英文）；純函式自己的錯誤訊息在各自的檔案 |
-| `src/pure/batch/` | 純函式：貼上解析（`table.ts`）、連號（`sequence.ts`）、範本與網址轉碼（`template.ts`）、逐列檢查與檔名（`rows.ts`、`filename.ts`）、QR 模組矩陣（`qrMatrix.ts`）、每張的檔案內容（`artifact.ts`）、ZIP（`zip.ts`）；標籤紙的規格（`paper.ts`）、型號（`labelSheets.ts`）、排版（`labelLayout.ts`）、每格的碼與字（`labelContent.ts`）、系統字型（`printFonts.ts`） |
+| `src/pure/batch/` | 純函式：貼上解析（`table.ts`）、選欄（`columns.ts`）、連號（`sequence.ts`）、範本與網址轉碼（`template.ts`）、逐列檢查與檔名（`rows.ts`、`filename.ts`）、QR 模組矩陣（`qrMatrix.ts`）、每張的檔案內容（`artifact.ts`）、ZIP（`zip.ts`）；標籤紙的規格（`paper.ts`）、型號（`labelSheets.ts`）、排版（`labelLayout.ts`）、每格的碼與字（`labelContent.ts`）、系統字型（`printFonts.ts`） |
 | `src/utils/batch-export.ts` | 分批產生、進度、取消，組成 ZIP 的 Blob |
 | `src/utils/batch-analytics.ts` | 唯一可以送 GA 的地方 |
 | `src/utils/batch-label-offset.ts` | 「記住這台印表機的位移」：唯一可以碰儲存空間的批次檔案，只存兩個數字 |

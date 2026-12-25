@@ -83,6 +83,11 @@ const keepNote = computed(() => {
       <p data-test="scan-result-text"
         class="mt-1 p-3 rounded-xl bg-white border border-line font-mono text-sm text-ink break-all whitespace-pre-wrap">{{ single.text }}</p>
 
+      <!-- Code 39 的兩種讀法：條碼本身看不出是哪一種，兩個都寫出來 -->
+      <p v-if="single.fullAscii" data-test="scan-full-ascii" class="mt-3 text-sm font-600 text-ink leading-relaxed break-all">
+        上面是條碼上實際的字。如果這張是用擴充模式（Full ASCII）做的，內容也可能是「<span class="font-mono whitespace-pre-wrap">{{ single.fullAscii }}</span>」。
+      </p>
+
       <!-- 認得出類型的非網址內容：一句中性說明，不寫網址開頭、不出警告 -->
       <p v-if="kindNote" data-test="scan-kind-note" class="mt-3 text-sm font-600 text-muted leading-relaxed">{{ kindNote }}</p>
 

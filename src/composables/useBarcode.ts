@@ -1,6 +1,6 @@
 import { ref, computed, watch, onBeforeUnmount, type Ref } from 'vue'
 import type { BarcodeSymbology } from '@/pure/validateBarcode'
-import { validateBarcode, CODE39_SHIFT_CHARS } from '@/pure/validateBarcode'
+import { validateBarcode } from '@/pure/validateBarcode'
 import { encodeBarcode, barcodeToSvg, barcodeGeometry, barcodeDownloadSvg } from '@/pure/encodeBarcode'
 import { symbologyMapFor } from '@/config/symbologies'
 import type { Locale } from '@/i18n/locale'
@@ -31,18 +31,11 @@ export function useBarcode(raw: Ref<string>, sym: Ref<BarcodeSymbology>, locale:
     }
   })
 
-  /** 補碼與 Code 39 shift 字元都要主動告知，不能靜默。 */
+  /** 補了檢查碼要主動告知，不能靜默。 */
   const notice = computed(() => {
     const v = validation.value
     if (!v.ok) return null
-    const parts: string[] = []
-    if (v.appendedCheckDigit) {
-      parts.push(t.appended(v.normalized!.slice(-1), v.normalized!))
-    }
-    if (sym.value === 'code39' && CODE39_SHIFT_CHARS.test(v.normalized!)) {
-      parts.push(t.code39Shift)
-    }
-    return parts.length ? parts.join(locale === 'en' ? ' ' : '') : null
+    return v.appendedCheckDigit ? t.appended(v.normalized!.slice(-1), v.normalized!) : null
   })
 
   const previewSvg = computed(() => {

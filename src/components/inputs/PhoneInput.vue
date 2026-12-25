@@ -3,6 +3,7 @@ import HelpTip from '../HelpTip.vue'
 import { ref, watch, useId } from 'vue'
 import FieldMessage from './FieldMessage.vue'
 import { buildPhone, type PhoneInputData } from '@/pure/buildPhone'
+import { phoneProblemText } from '@/pure/phoneNumber'
 import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
 const props = defineProps<{ initial?: PhoneInputData }>()
@@ -10,7 +11,7 @@ const number = ref(props.initial?.number ?? '')
 const uid = useId()
 watch(number, () => emit('update:payload', buildPhone({ number: number.value })), { immediate: true })
 const { shown, flush } = useFieldMessage(() => number.value, () =>
-  number.value.trim() && !buildPhone({ number: number.value }) ? '請填一支電話號碼，只收數字，最前面可以加 +。寫了 +886 就不用再加開頭的 0；分機請印在 QR Code 旁邊。' : null)
+  number.value.trim() ? phoneProblemText(number.value, 'phone') : null)
 </script>
 <template>
   <div>

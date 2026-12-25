@@ -3,6 +3,7 @@ import HelpTip from '../HelpTip.vue'
 import { reactive, watch, useId } from 'vue'
 import FieldMessage from './FieldMessage.vue'
 import { buildVCard, type VCardInputData } from '@/pure/buildVCard'
+import { cardPhoneProblemText } from '@/pure/phoneNumber'
 import { vcardIssues } from '@/pure/vcard'
 import { useFieldMessage } from '@/composables/useFieldMessage'
 const emit = defineEmits<{ 'update:payload': [string] }>()
@@ -13,9 +14,9 @@ const f = reactive<VCardInputData>({
 })
 watch(f, () => emit('update:payload', buildVCard({ ...f })), { immediate: true, deep: true })
 const uid = useId()
-const field = (name: 'phone' | 'email' | 'website', message: string) =>
-  reactive(useFieldMessage(() => f[name], () => (vcardIssues(f)[name] ? message : null)))
-const phone = field('phone', '請從電話號碼開始寫，分機放在後面；不填就把這一欄清空。')
+const field = (name: 'phone' | 'email' | 'website', message: string | (() => string)) =>
+  reactive(useFieldMessage(() => f[name], () => (vcardIssues(f)[name] ? (typeof message === 'string' ? message : message()) : null)))
+const phone = field('phone', () => cardPhoneProblemText(f.phone) ?? '請從電話號碼開始寫，分機放在後面；不填就把這一欄清空。')
 const email = field('email', '請填一個完整的 Email，例如 name@example.com。')
 const website = field('website', '請填一個完整的網址，例如 https://example.com。')
 </script>
