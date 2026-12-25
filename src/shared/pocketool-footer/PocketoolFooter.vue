@@ -1,14 +1,15 @@
-<!-- 此檔由共用頁尾正本同步（版本 1.4.0），不要在這裡改。 -->
+<!-- 此檔由共用頁尾正本同步（版本 1.5.0），不要在這裡改。 -->
 <!--
   口袋工具共用頁尾（契約見共用頁尾文件；資料：pocketool-footer-data.mjs）。
   只用 Vue 本身，不 import vue-router、vitepress、UnoCSS 或任何站的元件，丟進哪一站都能編譯、能預渲染。
   script 是 lang="ts"（各站的 vue-tsc 才看得到 props 的型別；Vite 與 VitePress 都直接編得動），型別來自資料檔旁邊的 .d.mts。
 
-  由上而下：本站專屬區（預設 slot，有內容才傳，沒傳就不出現）→「口袋工具的站」互連列 → 字標與「網站資訊」連結列 →
+  由上而下：署名列（byline 有傳才出現）→ 本站專屬區（預設 slot，有內容才傳，沒傳就不出現）→「口袋工具的站」互連列 → 字標與「網站資訊」連結列 →
   語系列（languages 有傳才出現）→ 版權句 → 經營者署名（永遠是整頁最後一行，後面不能再放任何字）。
 
   props：site 是目前這站的代號（hub 是 pocket-tool-blog），locale 是 zh-Hant、zh-Hans、en、ja、ko，
-  languages 是這一頁在各語言的去處（選用，格式見資料檔的 pocketoolFooterLanguages）。
+  languages 是這一頁在各語言的去處（選用，格式見資料檔的 pocketoolFooterLanguages），
+  byline 是這一頁的署名列（選用，格式見資料檔的 pocketoolFooterByline）。
   語系列每一筆標那個語言的 lang 與 data-ptf-lang（各站「外語頁不能有中文」這類檢查靠它認出語名）；
   目前的語言是純文字加 aria-current，其他是一般 <a>（整頁換頁、同分頁開、標 hreflang）。
   簡中頁的 lang="zh-Hant" 標在共用的區塊（.ptf__sites、.ptf__row、.ptf__copy），<footer> 與本站專屬區不標。
@@ -19,7 +20,7 @@
 -->
 <script setup lang="ts">
 import { computed, type PropType } from 'vue'
-import { pocketoolFooterModel, type PocketoolFooterLanguageInput, type PocketoolFooterLocale, type PocketoolSiteKey } from './pocketool-footer-data.mjs'
+import { pocketoolFooterModel, type PocketoolFooterBylineInput, type PocketoolFooterLanguageInput, type PocketoolFooterLocale, type PocketoolSiteKey } from './pocketool-footer-data.mjs'
 
 const props = defineProps({
   /** 目前這站的代號 */
@@ -28,14 +29,17 @@ const props = defineProps({
   locale: { type: String as PropType<PocketoolFooterLocale>, default: 'zh-Hant' },
   /** 這一頁在各語言的去處（選用；只有一種語言的站不傳） */
   languages: { type: Array as PropType<readonly PocketoolFooterLanguageInput[]>, default: () => [] },
+  /** 署名列：這一頁是工具還是說明文章、內容最後改的日期（選用） */
+  byline: { type: Object as PropType<PocketoolFooterBylineInput>, default: undefined },
 })
 
-const m = computed(() => pocketoolFooterModel(props.site, props.locale, props.languages))
+const m = computed(() => pocketoolFooterModel(props.site, props.locale, props.languages, props.byline))
 </script>
 
 <template>
   <footer class="ptf" :data-pocketool-footer="m.version">
     <div class="ptf__inner">
+      <p v-if="m.byline" class="ptf__byline" :lang="m.lang">{{ m.byline.text }}<template v-if="m.byline.updated">{{ m.byline.updated.label }}<time :datetime="m.byline.updated.date">{{ m.byline.updated.date }}</time></template></p>
       <div v-if="$slots.default" class="ptf__local"><slot /></div>
       <nav class="ptf__sites" :aria-label="m.sitesLabel" :lang="m.lang">
         <p class="ptf__title" aria-hidden="true">{{ m.sitesLabel }}</p>
@@ -86,6 +90,12 @@ const m = computed(() => pocketoolFooterModel(props.site, props.locale, props.la
   max-width: var(--ptf-max-width, 1200px);
   margin: 0 auto;
   padding: 32px var(--ptf-gutter, 16px) 28px;
+}
+
+/* 署名列：一般段落，手機自己折行 */
+.ptf__byline {
+  margin: 0;
+  color: var(--ptf-ink-2, #6f6056);
 }
 
 /* 本站專屬區：內容與樣式是各站自己的，這裡只在它跟互連列之間畫一條線（所以沒有內容就不要傳 slot） */

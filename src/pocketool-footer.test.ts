@@ -2,7 +2,7 @@
  * 頁尾換成口袋工具站群共用頁尾（src/shared/pocketool-footer/，同步來的拷貝）：先跑它附的 pocketoolFooterProblems
  * （互連列、網站資訊、版權句、署名的字與網址都照它的資料檔對），再鎖住本站自己的幾件事：互連列十站的順序與網址、
  * 本站標 aria-current、本站專屬區放站內連結與回報問題與商標聲明，跟共用部分重複的東西（連回口袋工具、聯絡、版權句、署名）
- * 不再出現第二份。2026-12 拿掉英文版之後只有繁中頁尾，也沒有語系列與頁首的語言切換。
+ * 不再出現第二份；工具頁有署名列，其他頁沒有。2026-12 拿掉英文版之後只有繁中頁尾，也沒有語系列與頁首的語言切換。
  * 產物層級（每一個有 <footer> 的預渲染 HTML，含 404）由 scripts/seo/audit.mjs 驗。
  */
 import { describe, it, expect, afterEach } from 'vitest'
@@ -11,13 +11,16 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import DefaultLayout from './layouts/DefaultLayout.vue'
 import { publisher, site } from './config/site'
-import { pocketoolFooterProblems } from './shared/pocketool-footer/pocketool-footer.audit.mjs'
+import { qrTypes } from './config/qr-types'
+import { routes } from './router'
+import { ssr } from './test-ssr'
+import { pocketoolFooterProblems, signoffProblems } from './shared/pocketool-footer/pocketool-footer.audit.mjs'
 import { POCKETOOL_FOOTER_VERSION } from './shared/pocketool-footer/pocketool-footer-data.mjs'
 
 const RouterLinkStub = { props: ['to'], template: '<a :href="to"><slot /></a>' }
 const wrappers: VueWrapper[] = []
-function mountLayout() {
-  const w = mount(DefaultLayout, { global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body })
+function mountLayout(props: { tool?: boolean } = {}) {
+  const w = mount(DefaultLayout, { props, global: { stubs: { RouterLink: RouterLinkStub } }, attachTo: document.body })
   wrappers.push(w)
   return w
 }
@@ -97,6 +100,35 @@ describe('繁中頁尾', () => {
     expect(local.textContent).not.toContain('©')
     expect(local.textContent).not.toContain('出品')
     expect(local.querySelector('[data-owner-line]')).toBeNull()
+  })
+})
+
+describe('署名列', () => {
+  const TEXT = '卡斯伯主導開發與維護（以 AI 開發工具實作）｜說明文字由 AI 協助撰寫'
+
+  it('工具頁：頁尾最上面一行，沒有日期（沒有可靠的內容更新日）', () => {
+    const w = mountLayout({ tool: true })
+    expect(pocketoolFooterProblems(w.html({ raw: true }), { site: 'qrcode-studio', locale: 'zh-Hant', languages: [], byline: { kind: 'tool' } })).toEqual([])
+    const row = footerOf(w).querySelector('.ptf__inner')!.firstElementChild!
+    expect(row.className).toBe('ptf__byline')
+    expect(row.textContent).toBe(TEXT)
+    expect(row.querySelector('time')).toBeNull()
+  })
+
+  it('其他頁沒有', () => {
+    expect(pocketoolFooterProblems(mountLayout().html({ raw: true }), { site: 'qrcode-studio', locale: 'zh-Hant', languages: [], byline: null })).toEqual([])
+  })
+
+  it('有署名列的路由就是產生器首頁、七個類型頁、條碼、掃描與批次', () => {
+    const tools = routes.filter((r) => r.meta?.tool === true).map((r) => r.path)
+    expect(tools).toEqual(['/', ...qrTypes.map((t) => t.path), '/barcode', '/scan', '/batch'])
+    expect(routes.filter((r) => !r.meta?.tool).map((r) => r.name)).toEqual(['about', 'privacy', 'notfound'])
+  })
+
+  it.each([['/', true], ['/wifi', true], ['/scan', true], ['/about', false], ['/privacy', false], ['/404', false]])('%s 的 SSR 輸出：署名列 %s', async (path, tool) => {
+    const html = await ssr(path)
+    expect(pocketoolFooterProblems(html, { site: 'qrcode-studio', locale: 'zh-Hant', languages: [], byline: tool ? { kind: 'tool' } : null })).toEqual([])
+    expect(signoffProblems(html)).toEqual([])
   })
 })
 

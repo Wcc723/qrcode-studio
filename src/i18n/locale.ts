@@ -44,5 +44,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** 沒寫就是繁中（2026-12 起沒有路由寫這個） */
     locale?: Locale
+    /** 工具頁：頁尾畫署名列（src/router.ts） */
+    tool?: boolean
   }
 }

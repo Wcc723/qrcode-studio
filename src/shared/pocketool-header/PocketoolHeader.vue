@@ -90,6 +90,12 @@ const m = computed(() => pocketoolHeaderModel(props.site, props.locale))
   color: var(--pth-link-hover, #b94320);
 }
 
+/* 頂列貼著頁面頂端，焦點框往內畫，上緣才不會被視窗切掉；框線的粗細與顏色照各站 */
+.pth__brand:focus-visible,
+.pth__link:focus-visible {
+  outline-offset: -3px;
+}
+
 @media (min-width: 720px) {
   .pth__inner {
     padding: 0 var(--pth-gutter-wide, 32px);

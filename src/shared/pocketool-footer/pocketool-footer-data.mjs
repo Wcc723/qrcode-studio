@@ -1,4 +1,4 @@
-// 此檔由共用頁尾正本同步（版本 1.4.0），不要在這裡改。
+// 此檔由共用頁尾正本同步（版本 1.5.0），不要在這裡改。
 // 口袋工具共用頁尾的資料（契約見共用頁尾文件）。
 // 純資料加純函式、零相依：元件 PocketoolFooter.vue 與建置稽核 pocketool-footer.audit.mjs 都讀這一份，Node 可以直接 import。
 //
@@ -12,7 +12,7 @@
 //   去處由站自己算（每站的對應規則不同），這裡只檢查格式、決定 hreflang 與標記。
 
 /** 改這個資料夾的任何一個檔都要升版：minor 是加站、加語系、加欄位，patch 是改字或改樣式，major 是改結構或屬性 */
-export const POCKETOOL_FOOTER_VERSION = '1.4.0'
+export const POCKETOOL_FOOTER_VERSION = '1.5.0'
 
 export const POCKETOOL_ORIGIN = 'https://www.pocketool.app'
 
@@ -136,6 +136,17 @@ export const POCKETOOL_FOOTER_COPY = {
   ko: { sites: 'Pocketool 사이트', info: '사이트 정보', languages: '언어', home: 'Pocketool 홈', note: '도구 결과는 참고용입니다.', copyright: '© 2026 Pocketool' },
 }
 
+/**
+ * 署名列（選用，1.5.0）：站照頁的種類傳 byline，畫在頁尾最上面，說明這一頁是誰做的、文字怎麼來。
+ * - kind: 'tool' 是工具頁，'guide' 是說明文章（工具不是這一頁的重點，只講文字怎麼來）。
+ * - updated 是這一頁內容真的改過的日期（YYYY-MM-DD，跟 sitemap 的 lastmod 同一天）；沒有可靠日期就不傳。
+ * 只有繁中與英文；其他語言的頁不傳。
+ */
+export const POCKETOOL_BYLINE_COPY = {
+  'zh-Hant': { tool: '卡斯伯主導開發與維護（以 AI 開發工具實作）｜說明文字由 AI 協助撰寫', guide: '說明文字由 AI 協助撰寫', updated: '｜最後更新 ' },
+  en: { tool: 'Built and maintained by Casper, using AI coding tools | Text written with AI assistance', guide: 'Text written with AI assistance', updated: ' | Last updated ' },
+}
+
 /** 字標的站徽（放在 hub 的 /brand/，檔名上線後不改；稽核會比對 src 與 srcset） */
 const MARK_64 = '/brand/pocketool-mark-64.webp'
 const MARK_96 = '/brand/pocketool-mark-96.webp'
@@ -177,11 +188,25 @@ export function pocketoolFooterLanguages(languages = []) {
   })
 }
 
+/** 署名列要畫什麼；沒傳是 null。種類、日期或語系不對就丟錯（預渲染在建置時失敗） */
+export function pocketoolFooterByline(byline, locale) {
+  if (byline === undefined || byline === null) return null
+  const copy = POCKETOOL_BYLINE_COPY[pocketoolFooterTextLocale(locale)]
+  if (!copy) throw new Error(`[pocketool-footer] 署名列沒有 ${locale} 的字，這個語言的頁不要傳 byline`)
+  if (byline.kind !== 'tool' && byline.kind !== 'guide') throw new Error(`[pocketool-footer] 不認識的 byline.kind：${byline.kind}（要是 tool、guide）`)
+  const { updated } = byline
+  if (updated !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(updated) && !Number.isNaN(Date.parse(updated)))) {
+    throw new Error(`[pocketool-footer] byline.updated 要是 YYYY-MM-DD：${updated}`)
+  }
+  return { text: copy[byline.kind], updated: updated === undefined ? null : { label: copy.updated, date: updated } }
+}
+
 /**
  * 算出某一站、某一語系的頁尾要畫什麼。元件照這個畫，稽核照這個對，兩邊不會各自分歧。
- * 不認識的站或語系直接丟錯：預渲染會在建置時失敗，不會默默畫錯。languages 是選用的語系列（見 pocketoolFooterLanguages）。
+ * 不認識的站或語系直接丟錯：預渲染會在建置時失敗，不會默默畫錯。languages 是選用的語系列（見 pocketoolFooterLanguages），
+ * byline 是選用的署名列（見 pocketoolFooterByline）。
  */
-export function pocketoolFooterModel(site, locale, languages = []) {
+export function pocketoolFooterModel(site, locale, languages = [], byline = null) {
   if (!POCKETOOL_SITES.some((s) => s.key === site)) {
     throw new Error(`[pocketool-footer] 不認識的站：${site}（要是 ${POCKETOOL_SITES.map((s) => s.key).join('、')}）`)
   }
@@ -233,6 +258,8 @@ export function pocketoolFooterModel(site, locale, languages = []) {
     locale,
     /** 共用區塊（.ptf__sites、.ptf__row、.ptf__copy）的 lang：只有簡中頁要標（字是繁中）。<footer> 與本站專屬區不標 */
     lang: locale === 'zh-Hans' ? 'zh-Hant' : undefined,
+    /** 沒傳就是 null */
+    byline: pocketoolFooterByline(byline, locale),
     sitesLabel: copy.sites,
     sites,
     brand: {

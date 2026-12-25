@@ -146,14 +146,15 @@ repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 
 ## 頁尾（站群共用）
 
-- 頁尾是口袋工具站群共用的 `src/shared/pocketool-footer/`（互連列、字標與網站資訊、版權句、最後一行的經營者署名；本站不傳 `languages`，沒有語系列），
+- 頁尾是口袋工具站群共用的 `src/shared/pocketool-footer/`（工具頁的署名列、互連列、字標與網站資訊、版權句、最後一行的經營者署名；本站不傳 `languages`，沒有語系列），
   從口袋工具的正本同步過來，**不要在這裡改**：檔頭寫著版本，改了會跟其他站對不上。
 - 本站自己的東西（站內連結、回報問題、隱私那一行、DENSO WAVE 商標聲明）放在它的預設 slot，
   `DefaultLayout.vue` 依語系傳 `locale`（`FOOTER_LOCALE`）。連回口袋工具、版權句與署名只由共用部分畫，slot 裡不要再放第二份。
+- 署名列只有工具頁有：`src/router.ts` 標了 `meta.tool` 的路由，`App.vue` 傳給 `DefaultLayout`。工具頁沒有可靠的內容更新日，只傳 `{ kind: 'tool' }`、不傳 `updated`。
 - 顏色與字型在 `src/styles/pocketool-footer.css`（`--ptf-*` 對到本站色票）；頁尾的字一律 16px 以上，任何寬度每個連結都至少 44px 高。
 - 本站專屬區的欄在 768px 以下收合（`FootFold.vue`，標題裡放按鈕，至少 44px 高）：預渲染一律展開，
   掛載後才依寬度收起；「回報問題」與隱私那一行放在收合區外面，一直看得到（細節見 `docs/ui.md`）。
-- `seo:audit` 對每一個有 `<footer>` 的 HTML 跑同步來的 `pocketoolFooterProblems`（`languages` 給空陣列：出現語系列就紅）；`src/pocketool-footer.test.ts` 鎖互連列、`aria-current` 與本站專屬區的連結。
+- `seo:audit` 對每一個有 `<footer>` 的 HTML 跑同步來的 `pocketoolFooterProblems`（`languages` 給空陣列：出現語系列就紅；`byline` 照頁給），另外擋任何一頁寫某人審閱過；`src/pocketool-footer.test.ts` 鎖互連列、`aria-current` 與本站專屬區的連結。
 
 ## v-html 的富文字連結要自己補前綴
 

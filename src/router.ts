@@ -4,16 +4,19 @@ import TypeLandingPage from '@/pages/TypeLandingPage.vue'
 import NotFoundPage from '@/pages/NotFoundPage.vue'
 import { qrTypes } from '@/config/qr-types'
 
+/** 工具頁（產生器首頁、類型頁、條碼、掃描、批次）：頁尾多一行署名列。關於、隱私權與 404 不是工具頁 */
+const TOOL = { tool: true } as const
+
 export const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'home', component: HomePage },
-  ...qrTypes.map<RouteRecordRaw>(t => ({ path: t.path, name: t.routeName, component: TypeLandingPage })),
+  { path: '/', name: 'home', component: HomePage, meta: TOOL },
+  ...qrTypes.map<RouteRecordRaw>(t => ({ path: t.path, name: t.routeName, component: TypeLandingPage, meta: TOOL })),
   // 動態 import：條碼編碼器與這一頁不能進 entry chunk。HomePage 與 TypeLandingPage
   // 是靜態 import，所以它們一定在 app-*.js 內；這一頁刻意不是。
-  { path: '/barcode', name: 'barcode', component: () => import('@/pages/BarcodePage.vue') },
+  { path: '/barcode', name: 'barcode', component: () => import('@/pages/BarcodePage.vue'), meta: TOOL },
   // 同上：解碼器（zxing-wasm reader ＋ WASM）不能進 entry chunk，這一頁也必須是動態 import。
-  { path: '/scan', name: 'scan', component: () => import('@/pages/ScanPage.vue') },
+  { path: '/scan', name: 'scan', component: () => import('@/pages/ScanPage.vue'), meta: TOOL },
   // 同上：批次的 QR 編碼器（qrcode-generator）、條碼編碼器、ZIP 與清單處理都不能進 entry chunk。
-  { path: '/batch', name: 'batch', component: () => import('@/pages/BatchPage.vue') },
+  { path: '/batch', name: 'batch', component: () => import('@/pages/BatchPage.vue'), meta: TOOL },
   { path: '/about', name: 'about', component: () => import('@/pages/AboutPage.vue') },
   { path: '/privacy', name: 'privacy', component: () => import('@/pages/PrivacyPage.vue') },
   // 2026-12 網址整理：英文版（/en/、/en/batch/、/en/barcode/）、常見問題（/faq/）與教學（/guide/、/guide/<slug>/）拿掉了，

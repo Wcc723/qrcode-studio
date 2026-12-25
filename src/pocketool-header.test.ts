@@ -7,27 +7,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createSSRApp } from 'vue'
-import { renderToString } from 'vue/server-renderer'
-import { createRouter, createMemoryHistory } from 'vue-router'
-import { createHead } from '@unhead/vue/server'
-import { createI18n } from 'vue-i18n'
-import App from './App.vue'
-import { routerOptions } from './router'
-import zhTW from './locales/zh-TW'
 import { publisher, site, FOOTER_SITE } from './config/site'
+import { ssr } from './test-ssr'
 import { pocketoolHeaderProblems } from './shared/pocketool-header/pocketool-header.audit.mjs'
 
-async function ssr(path: string): Promise<string> {
-  const app = createSSRApp(App)
-  app.use(createI18n({ legacy: false, locale: 'zh-TW', fallbackLocale: 'zh-TW', messages: { 'zh-TW': zhTW } }))
-  app.use(createHead())
-  const router = createRouter({ ...routerOptions, history: createMemoryHistory('/qrcode-studio/') })
-  app.use(router)
-  await router.push(path)
-  await router.isReady()
-  return renderToString(app)
-}
 const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), 'utf8')
 
 describe('共用頂列', () => {

@@ -8,7 +8,7 @@ import { join, relative, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import { CARDS, BARCODE_EAN13 } from '../brand/cards.mjs'
-import { pocketoolFooterProblems } from '../../src/shared/pocketool-footer/pocketool-footer.audit.mjs'
+import { pocketoolFooterProblems, signoffProblems } from '../../src/shared/pocketool-footer/pocketool-footer.audit.mjs'
 import { pocketoolHeaderProblems } from '../../src/shared/pocketool-header/pocketool-header.audit.mjs'
 
 const argv = process.argv.slice(2)
@@ -830,10 +830,13 @@ for (const f of htmlFiles) {
 // - 共用頁尾：每一個有 <footer> 的 HTML 都跑它附的 pocketoolFooterProblems（互連列十站與 aria-current、字標、網站資訊、
 //   版權句、署名在最後），語系照 <html lang>：zh-Hant-TW 是 zh-Hant，其他的值當成問題報。
 //   本站只有繁中，不該有語系列（languages 給空陣列：有 <nav class="ptf__langs"> 就紅）
+//   署名列：工具頁要有、不帶日期（沒有可靠的內容更新日），關於、隱私權與 404 不該有
+// - 每一個 HTML 都不能寫某人審閱過（signoffProblems）：署名列只寫誰開發維護、說明文字怎麼寫的
 // - 署名：連到口袋工具的關於頁，同分頁開，在共用頁尾（帶 data-pocketool-footer 的 <footer>）裡。
 //   字與網址刻意再寫一次、不從共用頁尾的資料檔推導，跟上面那條各自獨立
 const FOOTER_SITE = 'qrcode-studio'
 const FOOTER_LOCALES = { 'zh-Hant-TW': 'zh-Hant' }
+const NO_BYLINE = new Set(['about/index.html', 'privacy/index.html', '404.html', '../404.html'])
 const OWNER = { text: '六角學院 卡斯伯 經營', href: 'https://www.pocketool.app/about', lang: 'zh-Hant' }
 function ownerLineProblems(html) {
   const clean = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[\s\S]*?<\/script>/gi, '')
@@ -867,13 +870,15 @@ function ownerLineProblems(html) {
     const locale = FOOTER_LOCALES[lang]
     const header = locale ? pocketoolHeaderProblems(html, { site: FOOTER_SITE, locale }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頂列的語系`]
     add(`[${name}] 共用頂列照契約（在本站頁首之前，字標、所有工具、關於，語系 ${locale ?? '?'}）`, header.length === 0, header.slice(0, 5).join('；'))
+    const signoff = signoffProblems(html)
+    add(`[${name}] 沒有寫某人審閱過`, signoff.length === 0, signoff.join('；'))
     // 每一頁都套 DefaultLayout，都有頁尾；沒有 <footer> 就是版面掉了
     const hasFooter = /<footer\b/i.test(html)
     const problems = hasFooter ? ownerLineProblems(html) : ['沒有 <footer>']
     add(`[${name}] 頁尾最後一行是經營者署名，連到口袋工具的關於頁`, problems.length === 0, problems.join('；'))
     if (!hasFooter) continue
-    const shared = locale ? pocketoolFooterProblems(html, { site: FOOTER_SITE, locale, languages: [] }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頁尾的語系`]
-    add(`[${name}] 共用頁尾照契約（互連列十站、本站 aria-current、網站資訊、沒有語系列、版權句，語系 ${locale ?? '?'}）`, shared.length === 0, shared.slice(0, 5).join('；'))
+    const shared = locale ? pocketoolFooterProblems(html, { site: FOOTER_SITE, locale, languages: [], byline: NO_BYLINE.has(name) ? null : { kind: 'tool' } }) : [`<html lang> 是 ${lang ?? '（沒有）'}，對不到共用頁尾的語系`]
+    add(`[${name}] 共用頁尾照契約（署名列、互連列十站、本站 aria-current、網站資訊、沒有語系列、版權句，語系 ${locale ?? '?'}）`, shared.length === 0, shared.slice(0, 5).join('；'))
   }
 }
 

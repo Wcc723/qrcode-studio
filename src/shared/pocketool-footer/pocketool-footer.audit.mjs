@@ -1,4 +1,4 @@
-// 此檔由共用頁尾正本同步（版本 1.4.0），不要在這裡改。
+// 此檔由共用頁尾正本同步（版本 1.5.0），不要在這裡改。
 // 口袋工具共用頁尾的建置稽核（契約見共用頁尾文件的「建置稽核」）。
 // 純 JS、零相依，只 import 同資料夾的資料檔；各站的 build 稽核逐頁呼叫。
 //
@@ -17,6 +17,9 @@
 // 6. 版權句；互連列、網站資訊、署名的先後順序
 // 7. 署名：整頁剛好一條 data-owner-line、字、href、lang 與 hreflang、沒有 target 與 rel、
 //    在這個頁尾裡，而且它之後到 </footer> 沒有看得到的字（只有圖沒有字不算）
+// 8. 署名列 <p class="ptf__byline">（選用，1.5.0）：給了 byline 就逐字對（null 表示不該有），沒給就不查
+//
+// 另外一支 signoffProblems：沒有逐頁簽核的頁不得寫「審閱」。
 import { POCKETOOL_FOOTER_VERSION, pocketoolFooterLanguages, pocketoolFooterModel } from './pocketool-footer-data.mjs'
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'", '#x27': "'" }
@@ -146,13 +149,14 @@ function languageProblems(nav, model, expected) {
 /**
  * 一個預渲染 HTML 的共用頁尾有沒有照契約。回傳問題清單，空陣列就是過。
  * site 是這一站的代號（元件的 site prop），locale 是這一頁給元件的語系（zh-Hant、zh-Hans、en、ja、ko），
- * languages 是這一頁給元件的語系列（給了就逐筆對，空陣列表示不該有語系列；沒給只查格式）。
+ * languages 是這一頁給元件的語系列（給了就逐筆對，空陣列表示不該有語系列；沒給只查格式），
+ * byline 是這一頁給元件的署名列（給了就逐字對，null 表示不該有；沒給不查）。
  */
-export function pocketoolFooterProblems(html, { site, locale, languages }) {
+export function pocketoolFooterProblems(html, { site, locale, languages, byline }) {
   let model
   let expectedLanguages = null
   try {
-    model = pocketoolFooterModel(site, locale)
+    model = pocketoolFooterModel(site, locale, [], byline)
     if (languages !== undefined) expectedLanguages = pocketoolFooterLanguages(languages)
   } catch (error) {
     return [error.message]
@@ -176,6 +180,19 @@ export function pocketoolFooterProblems(html, { site, locale, languages }) {
   // 本站專屬區（slot）是各站自己的內容（站內導覽可能有 aria-current="page"），下面只看共用的部分
   const local = findElement(footer, 'div', (a) => hasClass(a, 'ptf__local'))
   const shared = local ? footer.slice(0, local.index) + footer.slice(local.index + local.html.length) : footer
+
+  // 署名列
+  if (byline !== undefined) {
+    const row = findElement(shared, 'p', (a) => hasClass(a, 'ptf__byline'))
+    const want = model.byline && `${model.byline.text}${model.byline.updated ? `${model.byline.updated.label}${model.byline.updated.date}` : ''}`
+    if (want && !row) problems.push('頁尾找不到署名列 <p class="ptf__byline">')
+    if (!want && row) problems.push('這一頁沒有署名列，頁尾卻畫了 <p class="ptf__byline">')
+    if (want && row) {
+      if (textOf(row.inner) !== want) problems.push(`署名列的字是「${textOf(row.inner)}」，應該是「${want}」`)
+      if (row.attrs.get('lang') !== model.lang) problems.push(`署名列的 lang 是 ${shown(row.attrs.get('lang'))}，應該是 ${shown(model.lang)}`)
+      if (local && row.index >= local.index) problems.push('署名列要在本站專屬區上面')
+    }
+  }
 
   // 共用區塊的 lang
   for (const [tag, name, label] of [['nav', 'ptf__sites', '互連列'], ['div', 'ptf__row', '字標與網站資訊那一列'], ['p', 'ptf__copy', '版權句']]) {
@@ -283,4 +300,15 @@ export function pocketoolFooterProblems(html, { site, locale, languages }) {
     }
   }
   return problems
+}
+
+/**
+ * 沒有逐頁簽核的頁不得寫「審閱」：只看畫面上的字，問題清單空的就是過。
+ * signed 是站自己的簽核紀錄裡有沒有這一頁；簽過的頁由站自己驗日期。
+ */
+export function signoffProblems(html, { signed = false } = {}) {
+  if (signed) return []
+  const text = textOf(clean(html).replace(/<head\b[\s\S]*?<\/head>/i, ''))
+  const hit = text.match(/.{0,12}(?:卡斯伯審閱|逐段審閱|人工審閱|專家審閱|reviewed by casper|expert[- ]reviewed).{0,12}/i)
+  return hit ? [`沒有簽核紀錄的頁寫了審閱：「${hit[0].trim()}」`] : []
 }

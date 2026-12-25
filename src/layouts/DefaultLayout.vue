@@ -1,11 +1,16 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { qrTypes } from '@/config/qr-types'
 import { site, publisher, FOOTER_SITE } from '@/config/site'
 import { FOOTER_LOCALE, useLocale } from '@/i18n/locale'
 import PocketoolFooter from '@/shared/pocketool-footer/PocketoolFooter.vue'
+import type { PocketoolFooterBylineInput } from '@/shared/pocketool-footer/pocketool-footer-data.mjs'
 import PocketoolHeader from '@/shared/pocketool-header/PocketoolHeader.vue'
 import FootFold from '@/components/FootFold.vue'
+
+/** tool：這一頁是工具（路由的 meta.tool），頁尾最上面多一行署名列。工具頁沒有可靠的內容更新日，所以只傳種類、不傳日期 */
+const props = defineProps<{ tool?: boolean }>()
+const byline = computed<PocketoolFooterBylineInput | undefined>(() => (props.tool ? { kind: 'tool' } : undefined))
 
 const locale = useLocale()
 
@@ -81,12 +86,12 @@ onBeforeUnmount(() => stopFootQuery?.())
     </header>
     <main class="flex-1"><slot /></main>
     <!--
-      頁尾是口袋工具站群共用的元件（src/shared/pocketool-footer/，同步來的拷貝，不要在這裡改）：互連列、字標與網站資訊、版權句、
+      頁尾是口袋工具站群共用的元件（src/shared/pocketool-footer/，同步來的拷貝，不要在這裡改）：工具頁的署名列、互連列、字標與網站資訊、版權句、
       最後一行的經營者署名都由它畫。本站只有繁中（2026-12 拿掉英文版），不傳 languages，所以沒有語系列。
       本站自己的東西放在它的本站專屬區（預設 slot）：站內連結、回報問題、隱私那一行與 DENSO WAVE 的商標聲明。
       連回口袋工具、版權句與署名只在共用的部分出現一次。顏色與字型的對應在 src/styles/pocketool-footer.css。
     -->
-    <PocketoolFooter :site="FOOTER_SITE" :locale="FOOTER_LOCALE[locale]" class="mt-16">
+    <PocketoolFooter :site="FOOTER_SITE" :locale="FOOTER_LOCALE[locale]" :byline="byline" class="mt-16">
       <div class="grid gap-x-8 gap-y-6 grid-cols-2 md:grid-cols-3">
         <FootFold title="QR Code 類型" list-id="foot-types" :wide="footWide" :list-class="footList">
           <li v-for="t in qrTypes" :key="t.type">

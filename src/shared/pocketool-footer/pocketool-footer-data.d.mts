@@ -1,4 +1,4 @@
-// 此檔由共用頁尾正本同步（版本 1.4.0），不要在這裡改。
+// 此檔由共用頁尾正本同步（版本 1.5.0），不要在這裡改。
 // pocketool-footer-data.mjs 的型別（給 TypeScript 的站；實作與註解在 .mjs）。
 
 export type PocketoolFooterLocale = 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko'
@@ -88,12 +88,19 @@ export interface PocketoolFooterLanguage {
   hreflang: string | undefined
   current: boolean
 }
+/** 署名列（站傳給元件的 byline prop） */
+export interface PocketoolFooterBylineInput {
+  kind: 'tool' | 'guide'
+  /** 這一頁內容真的改過的日期 YYYY-MM-DD；沒有可靠日期就不傳 */
+  updated?: string
+}
 export interface PocketoolFooterModel {
   version: string
   site: PocketoolSiteKey
   locale: PocketoolFooterLocale
   /** 共用區塊（.ptf__sites、.ptf__row、.ptf__copy）的 lang：只有簡中頁是 zh-Hant；<footer> 與本站專屬區不標 */
   lang: 'zh-Hant' | undefined
+  byline: { text: string; updated: { label: string; date: string } | null } | null
   sitesLabel: string
   sites: PocketoolFooterSite[]
   brand: PocketoolFooterLink & { label: string; zh: boolean; mark: string; srcset: string }
@@ -109,8 +116,11 @@ export interface PocketoolFooterModel {
 
 export declare function pocketoolFooterTextLocale(locale: PocketoolFooterLocale): PocketoolTextLocale
 export declare function pocketoolFooterLanguages(languages?: readonly PocketoolFooterLanguageInput[]): PocketoolFooterLanguage[]
+export declare const POCKETOOL_BYLINE_COPY: Readonly<Record<'zh-Hant' | 'en', { tool: string; guide: string; updated: string }>>
+export declare function pocketoolFooterByline(byline: PocketoolFooterBylineInput | null | undefined, locale: PocketoolFooterLocale | string): PocketoolFooterModel['byline']
 export declare function pocketoolFooterModel(
   site: PocketoolSiteKey | string,
   locale: PocketoolFooterLocale | string,
   languages?: readonly PocketoolFooterLanguageInput[],
+  byline?: PocketoolFooterBylineInput | null,
 ): PocketoolFooterModel

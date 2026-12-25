@@ -21,5 +21,5 @@ useHead({
 })
 </script>
 <template>
-  <DefaultLayout><RouterView :key="$route.path" /></DefaultLayout>
+  <DefaultLayout :tool="route.meta.tool === true"><RouterView :key="$route.path" /></DefaultLayout>
 </template>
