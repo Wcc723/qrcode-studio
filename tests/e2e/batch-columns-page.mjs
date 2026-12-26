@@ -252,6 +252,38 @@ async function runSteps(browser, name, options) {
   const box = () => t(page, 'batch-paste').inputValue()
   const told = async (row, made) => (await t(page, 'batch-count').innerText()).includes(`會做 ${made} 張：第 1 列「${row}」是欄名`)
     && (await t(page, 'batch-header-unsure').innerText()).includes(`第 1 列「${row}」當成欄名，沒有做成碼`)
+  // 勾選框下面那句整個在畫面裡，沒有捲
+  const inView = () => t(page, 'batch-header-unsure').evaluate((el) => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })
+  for (const list of [['商品', ...goods], ['商品', ...Array.from({ length: 40 }, (_, i) => `手作皮件 ${i + 1} 號`)]]) {
+    await paste('')
+    await paste(list.join('\n'))
+    // 最差的情形：勾選框剛好在畫面最底下
+    await t(page, 'batch-has-header').evaluate((el) => scrollBy({ top: el.getBoundingClientRect().bottom - innerHeight + 1, behavior: 'instant' }))
+    const at = await t(page, 'batch-has-header').boundingBox()
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+    const ticked = await inView()
+    await caret(0, 3)
+    await page.keyboard.press('Backspace')
+    const cut = await inView()
+    await paste([list[1], '香氛蠟燭', '陶瓷杯盤'].join('\n'))
+    check(`[${name}] ${list.length - 1} 筆，勾完、刪第一列、換一份：不用捲就看得到哪一列沒做`, ticked && cut && await inView(), JSON.stringify([ticked, cut]))
+  }
+  // 空間夠的時候，勾了不捲；按「這一列也要做」，焦點回到勾選框
+  await paste('')
+  await paste(['商品', ...goods].join('\n'))
+  await t(page, 'batch-has-header').evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight / 3, behavior: 'instant' }))
+  const before = await page.evaluate(() => scrollY)
+  await t(page, 'batch-has-header').focus()
+  await page.keyboard.press('Space')
+  await t(page, 'batch-header-unsure').waitFor()
+  const still = await page.evaluate(() => scrollY) === before
+  await t(page, 'batch-keep-first-row').focus()
+  await page.keyboard.press('Enter')
+  const back = await t(page, 'batch-has-header').evaluate((el) => document.activeElement === el && !el.checked)
+  check(`[${name}] 空間夠就不捲；按「這一列也要做」，焦點回到勾選框`, still && back, JSON.stringify([still, back]))
+  await paste('商品')
+  if (!(await t(page, 'batch-has-header').isChecked())) await t(page, 'batch-has-header').check()
+  check(`[${name}] 只有欄名那一列：說還沒有資料`, (await t(page, 'batch-blocker').innerText()) === '現在只有欄名，還沒有可以做成碼的資料。')
   await paste(['商品', ...goods].join('\n'))
   await t(page, 'batch-has-header').check()
   await caret(0, 3)

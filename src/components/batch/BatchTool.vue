@@ -27,7 +27,7 @@ const {
   mode, lineUnit, pasteText, linesText, seq, hasHeader, contentCol, nameCol, linesName, seqName,
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
-  templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
+  templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker: blockReason,
   noteInput, askColumn, usedColumn, reused, firstItems, rowCount, skippedHeader, maybeHeader, keepFirstRow, skipFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
@@ -51,6 +51,30 @@ function onBeforeInput(e: Event) {
 
 const emit = defineEmits<{ 'output-change': [mode: OutputMode] }>()
 watch(output, (mode) => emit('output-change', mode))
+
+/** 「第 1 列「商品」當成欄名，沒有做成碼」：勾選框下面和檢查結果都寫，字只從這裡來 */
+const skippedText = computed(() => (skippedHeader.value ? t.check.headerUnsure(skippedHeader.value.line, skippedHeader.value.text) : ''))
+/** 貼上的只有欄名那一列：這時寫「請先貼上清單」會看不懂，明明已經貼了 */
+const onlyHeader = computed(() => mode.value === 'paste' && !!headerCells.value && blockReason.value === t.state.emptyList)
+const blocker = computed(() => (onlyHeader.value ? t.state.onlyHeader : blockReason.value))
+
+/**
+ * 勾了之後多出來的那句可能在畫面外（勾選框剛好在最底下）：捲到看得到。下面不到 80px（scroll-mb-20）也往上捲一點，
+ * 之後第一列換成比較長的字、多折幾行，才不會又掉到畫面外。空間夠就不動
+ */
+const headerNote = ref<HTMLElement | null>(null)
+async function onHeaderToggle() {
+  await nextTick()
+  headerNote.value?.scrollIntoView({ block: 'nearest' })
+}
+
+/** 按了「這一列也要做」，整句連按鈕都會不見：把焦點放回勾選框，鍵盤才接得下去。等畫面換成沒勾再移，螢幕閱讀器才不會念成已勾選 */
+const headerBox = ref<HTMLInputElement | null>(null)
+async function keepSkippedRow() {
+  keepFirstRow()
+  await nextTick()
+  headerBox.value?.focus({ preventScroll: true })
+}
 
 // 標籤紙的設定跟著工具卡：切回「下載 ZIP」再切回來，型號、起始格、位移都還在
 const labels = useBatchLabels({ ready, mode, table, headerCells, columns, contentCol, symbology, ec, blocker, lineUnit }, { locale })
@@ -168,10 +192,18 @@ async function startDownload() {
             :placeholder="t.input.pastePlaceholder" @beforeinput="onBeforeInput" @compositionend="composing = false" />
           <p :id="id('paste-hint')" class="text-xs text-muted font-600 mt-1">{{ t.input.pasteHint }}</p>
 
+          <label v-if="table.columnCount" class="flex items-center gap-2 mt-3 text-sm font-600 text-ink cursor-pointer">
+            <input ref="headerBox" v-model="hasHeader" data-test="batch-has-header" type="checkbox" class="accent-brand w-4 h-4" @change="onHeaderToggle" />{{ t.input.hasHeader }}
+          </label>
+          <!-- 第一列當成欄名、沒有做成碼：勾著就一直寫，那一列換了，字也跟著換。放在勾選框下面，勾完不用捲就看得到。
+               外層貼上之前就在，螢幕閱讀器才收得到第一次出現的字 -->
+          <div aria-live="polite" data-test="batch-header-live">
+            <p v-if="skippedHeader" ref="headerNote" class="text-sm text-ink font-700 mt-2 scroll-mt-4 scroll-mb-20 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
+              <span class="break-words min-w-0"><span :class="skippedHeader.guessed ? 'i-lucide-triangle-alert text-amber-700' : 'i-lucide-info'" class="mr-1" aria-hidden="true" />{{ skippedText }}</span>
+              <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepSkippedRow">{{ t.check.keepFirstRow }}</button>
+            </p>
+          </div>
           <div v-if="table.columnCount" class="grid gap-3 sm:grid-cols-2 mt-3" data-test="batch-columns">
-            <label class="sm:col-span-2 flex items-center gap-2 text-sm font-600 text-ink cursor-pointer">
-              <input v-model="hasHeader" data-test="batch-has-header" type="checkbox" class="accent-brand w-4 h-4" />{{ t.input.hasHeader }}
-            </label>
             <div class="min-w-0">
               <label :for="id('content-col')" class="text-sm font-700 text-ink">{{ t.input.contentCol }}</label>
               <select :id="id('content-col')" v-model.number="contentCol" data-test="batch-content-col" class="input-base mt-1"
@@ -365,10 +397,9 @@ async function startDownload() {
     <!-- ③ 檢查結果 -->
     <section :aria-labelledby="id('check-title')" data-test="batch-check">
       <p :id="id('check-title')" class="zone-label"><span class="icon-badge-sm bg-pop-pink"><span class="i-lucide-list-checks" aria-hidden="true" /></span>{{ t.check.title }}</p>
-      <!-- 第一列當成欄名、沒有做成碼：勾著就一直寫，那一列換了，字也跟著換。跟下面那句都放在最前面，超過上限、還沒有張數時也看得到 -->
-      <p v-if="skippedHeader" class="text-sm text-ink font-700 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
-        <span class="break-words min-w-0"><span :class="skippedHeader.guessed ? 'i-lucide-triangle-alert text-amber-700' : 'i-lucide-info'" class="mr-1" aria-hidden="true" />{{ t.check.headerUnsure(skippedHeader.line, skippedHeader.text) }}</span>
-        <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepFirstRow">{{ t.check.keepFirstRow }}</button>
+      <!-- 跟勾選框下面同一句，下載前再看到一次；按鈕只放那邊，也只有那邊會通知螢幕閱讀器，這裡不念。跟下面那句都放在最前面，超過上限、還沒有張數時也看得到 -->
+      <p v-if="skippedHeader" class="text-sm text-ink font-700 mb-2 break-words" aria-hidden="true" data-test="batch-header-unsure-check">
+        <span :class="skippedHeader.guessed ? 'i-lucide-triangle-alert text-amber-700' : 'i-lucide-info'" class="mr-1" aria-hidden="true" />{{ skippedText }}
       </p>
       <!-- 「學號 Student ID」可能是欄名，也可能是第一筆：照樣做，但要問 -->
       <p v-if="maybeHeader" class="text-sm text-ink font-700 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-ask">
@@ -377,7 +408,7 @@ async function startDownload() {
         <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-first-row-is-data" @click="keepFirstRow">{{ t.check.headerNo }}</button>
       </p>
       <p v-if="askColumn" class="text-sm text-ink font-700">{{ askColumn }}</p>
-      <p v-else-if="!checked.length" class="text-sm text-muted font-600">{{ t.check.empty }}</p>
+      <p v-else-if="!checked.length" class="text-sm text-muted font-600">{{ onlyHeader ? t.state.onlyHeader : t.check.empty }}</p>
       <template v-else>
         <p class="text-sm font-700 text-ink" data-test="batch-summary">
           {{ t.check.total(checked.length, lineUnit) }}<span class="text-emerald-700">{{ t.check.ready(ready.length) }}</span><template v-if="failed.length">{{ t.check.sep }}<span class="text-rose-600">{{ t.check.failed(failed.length, lineUnit) }}</span></template><template v-if="duplicates.length">{{ t.check.sep }}{{ t.check.duplicates(duplicates.length) }}</template>

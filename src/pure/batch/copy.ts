@@ -133,6 +133,8 @@ export interface BatchCopy {
     tooManyTruncated: (max: number) => string
     emptySequence: string
     emptyList: string
+    /** 貼上的只有欄名那一列，底下還沒有資料 */
+    onlyHeader: string
     fixFirst: (n: number, u: LineUnit) => string
     nothingReady: string
     downloaded: (n: number, format: 'png' | 'svg', skipped: number, u: LineUnit) => string
@@ -296,6 +298,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       tooManyTruncated: max => `超過 ${formatCount(max)}`,
       emptySequence: '請設定連號。',
       emptyList: '請先貼上清單。',
+      onlyHeader: '現在只有欄名，還沒有可以做成碼的資料。',
       fixFirst: (n, u) => `有 ${formatCount(n)} ${u.one}要先修正，或改選「略過有問題的${u.one}」。`,
       nothingReady: '沒有可以產生的列。',
       downloaded: (n, format, skipped, u) => `已下載 ${formatCount(n)} 張${format === 'png' ? ' PNG' : ' SVG'}${skipped ? `，略過 ${formatCount(skipped)} ${u.one}有問題的` : ''}。`,
@@ -460,6 +463,7 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       tooManyTruncated: max => `more than ${formatCount(max)}`,
       emptySequence: 'Set up the sequence first.',
       emptyList: 'Paste your list first.',
+      onlyHeader: 'There is only a header row so far. Add the rows you want codes for.',
       fixFirst: (n, u) => `Fix ${formatCount(n)} ${plural(n, u)} first, or choose "Skip ${u.many} with problems".`,
       nothingReady: 'There is nothing to generate yet.',
       downloaded: (n, format, skipped, u) => `Downloaded ${formatCount(n)} ${format === 'png' ? 'PNG' : 'SVG'} ${n === 1 ? 'file' : 'files'}${skipped ? `, skipping ${formatCount(skipped)} ${plural(skipped, u)} with problems` : ''}.`,
