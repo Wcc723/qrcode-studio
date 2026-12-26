@@ -71,7 +71,7 @@ const CODE_NOTE = /\s*\([^()]{1,8}\)$/
 const CODE_SPACED = /^(?:[A-Z]+\d+[A-Z0-9]* [A-Z]+\d+[A-Z0-9]*|[A-Z]{1,4} \d{3,}|\d{4}(?: \d{4}){2,3}|\d{3}(?:\.\d+)? \d{3,4})$/
 const CODE_PREFIXED = /^(?:s\/?n|no|id|ref|tag|lot|po)\s?[.:#]?\s?[a-z]{0,3}-?\d{3,}$/i
 /** 一句話裡夾著網址 */
-const HAS_LINK = /https?:\/\/\S/i
+export const HAS_LINK = /https?:\/\/\S/i
 /** 中文字開頭的編號：總務-0001、北字第1140023號、財產0012、第 3 號；攤11；「會議室301」「筆電2」是名稱，不算 */
 const CODE_CJK = /^[㐀-鿿]\d{1,3}$|^第\s?[A-Za-z]{0,2}\d+\s?號$|^[㐀-鿿A-Za-z]{1,8}(?:[-_－#]\s?[A-Za-z]{0,3}\d+(?:[-_]\d+)*|0\d+|\d{4,}|(?:字)?第\s?[A-Za-z]{0,2}\d+)\s?號?$/
 

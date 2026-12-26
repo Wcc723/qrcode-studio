@@ -5,12 +5,13 @@
  * 也不進 GA；GA 只在下載成功後送筆數級距、碼制、輸出格式（src/utils/batch-analytics.ts）。
  * src/batch-gates.test.ts 會掃原始碼擋下這些出口。
  */
-import { computed, reactive, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, reactive, ref, shallowRef, watch, onBeforeUnmount } from 'vue'
 import type { ErrorCorrectionLevel } from '@/types'
 import { columnLetter, isBlankRow, parseClipboardTable } from '@/pure/batch/table'
 import {
   columnKinds, detectHeaderRow, filledColumnCount, rowKey, guessColumns, guessNameColumn, reviewContent, type CellKind,
 } from '@/pure/batch/columns'
+import { denyHeader, followHeader, keepHeader, mergeHeader, sayHeader, type SaidHeader } from '@/pure/batch/saidHeader'
 import { buildSequence, formatCount, sequencePreview, type SequenceSpec } from '@/pure/batch/sequence'
 import { checkTemplate } from '@/pure/batch/template'
 import {
@@ -87,17 +88,26 @@ export function useBatch(locale: Locale = 'zh-TW') {
   const picked = reactive<{ hasHeader: boolean | null; content: number | null; name: number | null }>({ hasHeader: null, content: null, name: null })
   /** 使用者說第一列是欄名，之後在框裡改字，第一列已經不是他說的那一列：只要當成欄名，就一定寫出來，不能默默少做 */
   const rowChanged = ref(false)
+  /** 使用者說過是欄名的那一列。離開第一列又回來，照舊當欄名；換一份清單貼上就忘掉 */
+  const said = shallowRef<SaidHeader | null>(null)
   const detected = computed(() => detectHeaderRow(table.value.rows))
   const hasHeader = computed<boolean>({
     get: () => picked.hasHeader ?? detected.value.index >= 0,
-    set: (value) => { picked.hasHeader = value; rowChanged.value = false },
+    set: (value) => {
+      picked.hasHeader = value
+      rowChanged.value = false
+      said.value = value ? sayHeader(table.value.rows, topKey.value, said.value) : denyHeader(said.value, topKey.value)
+    },
   })
   const firstRow = computed(() => table.value.rows.findIndex(cells => !isBlankRow(cells)))
+  /** 欄名會在的那一列的字，不管現在有沒有當成欄名 */
+  const topKey = computed(() => rowKey(table.value.rows[Math.max(firstRow.value, detected.value.index)]))
   /** 上面有大標題時，欄名列在大標題底下 */
   const headerIndex = computed(() => (hasHeader.value ? Math.max(firstRow.value, detected.value.index) : -1))
   const headerCells = computed(() => (headerIndex.value >= 0 ? table.value.rows[headerIndex.value]! : null))
   /** 第一列是不是欄名沒有把握，使用者也還沒確認。當成欄名的寫出來讓人改，照樣做成碼的（「講師 Speaker」）問一句 */
-  const headerUnsure = computed(() => (picked.hasHeader === null && !detected.value.sure) || (rowChanged.value && hasHeader.value))
+  const headerUnsure = computed(() =>
+    (picked.hasHeader === null && (!detected.value.sure || !!said.value?.asking.includes(topKey.value))) || (rowChanged.value && hasHeader.value))
 
   const guess = computed(() => guessColumns(table.value.rows, headerIndex.value))
   const inTable = (column: number | null): column is number => column !== null && column < table.value.columnCount
@@ -126,6 +136,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
   let lastFirst = ''
   let lastHeader = ''
   let lastRows: string[][] = []
+  let lastTop = ''
   interface Shape { heads: string[]; kinds: CellKind[] }
   let lastShape: Shape | null = null
   const shape = (): Shape => ({
@@ -139,16 +150,25 @@ export function useBatch(locale: Locale = 'zh-TW') {
   let change: BatchChange | null = null
   function noteInput(next: BatchChange | null) { change = next }
   /** 每一份文字當時選了哪一欄：復原回到那一份，選的欄也一起還原。只留最近 40 份 */
-  interface Choice { hasHeader: boolean | null; content: number | null; name: number | null; reused: boolean; rowChanged: boolean }
+  interface Choice { hasHeader: boolean | null; content: number | null; name: number | null; reused: boolean; rowChanged: boolean; said: SaidHeader | null }
   const seen = new Map<string, Choice>()
   function remember(text: string) {
     const before = seen.get(text)
-    // 同一份文字只要有一次要寫出來，復原回來時就寫出來
-    const now: Choice = { ...picked, reused: reused.value, rowChanged: rowChanged.value || !!before?.rowChanged }
+    // 同一份文字只要有一次要寫出來、要問，復原回來時就寫出來、就問
+    const now: Choice = {
+      ...picked, reused: reused.value, rowChanged: rowChanged.value || !!before?.rowChanged, said: before ? mergeHeader(before.said, said.value) : said.value,
+    }
     seen.delete(text)
-    // 同一份文字出現過兩次、選的欄不一樣：分不出復原到哪一次，就不還原，重新判斷；當成欄名的話要寫出來
-    const unclear = before && (before.content !== now.content || before.hasHeader !== now.hasHeader || before.name !== now.name)
-    seen.set(text, unclear ? { hasHeader: null, content: null, name: null, reused: false, rowChanged: true } : now)
+    // 同一份文字出現過兩次、選的不一樣：分不出復原到哪一次，就不還原，重新判斷；當成欄名的話要寫出來，照樣做成碼的話要問
+    const unclear = !!before && before.hasHeader !== now.hasHeader
+    if (unclear) {
+      now.hasHeader = null
+      now.said &&= { ...now.said, here: false, unsure: true, asking: [...new Set([...now.said.asking, lastTop])] }
+    }
+    if (before && (unclear || before.content !== now.content || before.name !== now.name)) {
+      Object.assign(now, { content: null, name: null, reused: false, rowChanged: true })
+    }
+    seen.set(text, now)
     if (seen.size > 40) seen.delete(seen.keys().next().value!)
   }
   /** 網址欄多了、少了或換了位置：欄名一樣的看那一欄，沒有就看同一個位置。整欄還沒填的不算少了 */
@@ -176,20 +196,7 @@ export function useBatch(locale: Locale = 'zh-TW') {
     if (now.kinds.length !== lastShape.kinds.length) return null
     return column < 0 || now.kinds[column] === lastShape.kinds[column] ? column : null
   }
-  /**
-   * 說過第一列是欄名，在框裡改字之後還是不是那一列。same 沒動；typed 字變了，可能是改欄名的字；
-   * taken 是原本的一筆資料頂上來，或欄名變了、列數也變少。欄名和底下某一筆同字、少了一列時，分不出刪的是哪一列，也算 taken：
-   * 多問一次沒關係，默默少做一張不行。
-   */
-  function headerFate(): 'same' | 'typed' | 'taken' {
-    const now = rowKey(headerCells.value)
-    const rows = table.value.rows
-    const count = (list: readonly string[][]) => list.filter(cells => rowKey(cells) === now).length
-    if (now === lastHeader) return count(lastRows) > Math.max(1, count(rows)) ? 'taken' : 'same'
-    const filled = (list: readonly string[][]) => list.filter(cells => !isBlankRow(cells)).length
-    return count(lastRows) > 0 || filled(rows) < filled(lastRows) ? 'taken' : 'typed'
-  }
-  watch(pasteText, (next, prev) => {
+  function settle(next: string, prev: string) {
     const kind = change ?? 'replace'
     change = null
     remember(prev)
@@ -199,36 +206,56 @@ export function useBatch(locale: Locale = 'zh-TW') {
       Object.assign(picked, { hasHeader: then.hasHeader, content: then.content, name: then.name })
       reused.value = then.reused
       rowChanged.value = then.rowChanged
+      // 復原到還沒說之前的那一份，第一列就是後來說的那一列：照當時的做，問一句
+      said.value = then.said
+        ?? (said.value?.text === topKey.value ? { ...said.value, here: false, unsure: true, asking: [topKey.value] } : null)
       return
     }
-    if (kind !== 'edit' && picked.hasHeader === null) rowChanged.value = false
-    if (picked.hasHeader === null && picked.content === null && picked.name === null) return
     // 自己取消勾選、第一列後來換成認得的欄名，或換成另一個要問的
     if (picked.hasHeader === false && (detected.value.index >= 0 || !detected.value.sure) && rowKey(table.value.rows[firstRow.value]) !== lastFirst) picked.hasHeader = null
-    // 說過第一列是欄名，後來那一列變了：改字的照他說的、寫出來；頂上來的是原本的一筆資料就重新判斷，不能接著當欄名
-    if (kind === 'edit' && picked.hasHeader) {
-      const fate = headerFate()
-      if (fate !== 'same') rowChanged.value = true
-      if (fate === 'taken') picked.hasHeader = null
+    if (kind === 'replace') {
+      const before = said.value
+      if (before?.text === topKey.value && (before.here || !before.unsure)) {
+        picked.hasHeader = true
+        said.value = { ...sayHeader(table.value.rows, before.text, before), first: before.first }
+        // 網址欄多了、少了或換了位置，就不是同一種清單
+        if (lastShape && linksChanged(shape(), lastShape)) { picked.hasHeader = null; said.value = null }
+      } else {
+        if (picked.hasHeader) picked.hasHeader = null
+        said.value = before && keepHeader(before, table.value.rows, topKey.value)
+      }
+      if (picked.hasHeader === null) rowChanged.value = false
+    } else if (said.value) {
+      const to = followHeader(said.value, { rows: lastRows, top: lastTop }, table.value.rows, topKey.value)
+      said.value = to.said
+      if (to.moved) rowChanged.value = true
+      if (to.header !== undefined) picked.hasHeader = to.header
     }
+    if (picked.hasHeader === null && picked.content === null && picked.name === null) return
     if (kind === 'edit' && lastShape && shape().kinds.length === lastShape.kinds.length) return
     const header = rowKey(headerCells.value)
     if (!header || header !== lastHeader || !lastShape || linksChanged(shape(), lastShape)) {
-      picked.hasHeader = null
-      if (kind !== 'edit') rowChanged.value = false
+      if (!said.value?.here) picked.hasHeader = null
       picked.content = carryOver(picked.content)
       picked.name = picked.content === null ? null : carryOver(picked.name)
     }
     // 在框裡改字不算換了一份，不新加「照你上次選的」
     reused.value = picked.content !== null && (kind !== 'edit' || reused.value)
-  }, { flush: 'sync' })
-  watch([table, hasHeader], () => {
+  }
+  /** 記下現在這一份，下一次改動跟它比 */
+  function snapshot() {
+    lastRows = table.value.rows
+    lastTop = topKey.value
     if (firstRow.value < 0) return
     lastFirst = rowKey(table.value.rows[firstRow.value])
     lastHeader = rowKey(headerCells.value)
-    lastRows = table.value.rows
     lastShape = shape()
-  })
+  }
+  watch(pasteText, (next, prev) => {
+    settle(next, prev)
+    snapshot()
+  }, { flush: 'sync' })
+  watch(hasHeader, snapshot)
 
   /** 下拉選單裡的欄名：有欄名列就寫欄名，沒有就寫第一個值當例子（內容欄、檔名欄、標籤上的字共用） */
   const columns = computed<ColumnOption[]>(() => Array.from({ length: table.value.columnCount }, (_, i) => {

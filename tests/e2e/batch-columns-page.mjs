@@ -246,6 +246,30 @@ async function runSteps(browser, name, options) {
   await t(page, 'batch-skip-first-row').click()
   check(`[${name}] 可能是欄名的第一列：先照做並問一句，按「是欄名」才拿掉`, asked.includes('「學號 Student ID」是欄名嗎') && same(kept, ['學號 Student ID', 'A區/3F/14', 'A區/3F/15'])
     && same(await texts('ask-skipped'), ['A區/3F/14', 'A區/3F/15']) && !(await t(page, 'batch-header-ask').count()))
+  // 自己勾的欄名：用鍵盤刪掉那一列再打回來、上面多打一列再刪掉，都還是欄名；改成別的字就照樣做、問一句
+  const goods = ['手作皮件', '乾燥花束', '木質餐具', '羊毛圍巾']
+  const caret = (from, to = from) => t(page, 'batch-paste').evaluate((el, at) => { el.focus(); el.setSelectionRange(...at) }, [from, to])
+  const box = () => t(page, 'batch-paste').inputValue()
+  const headed = async () => (await t(page, 'batch-count').innerText()).includes('第 1 列「商品」是欄名') && (await t(page, 'batch-header-unsure').innerText()).includes('沒有做成碼')
+  await paste(['商品', ...goods].join('\n'))
+  await t(page, 'batch-has-header').check()
+  await caret(0, 3)
+  await page.keyboard.press('Backspace')
+  const without = [await box(), (await t(page, 'batch-count').innerText()).trim()]
+  await page.keyboard.type('商品')
+  await page.keyboard.press('Enter')
+  check(`[${name}] 刪掉自己勾的欄名、再打回來：還是 4 張，寫出來`, without[0] === goods.join('\n') && without[1] === '貼了 4 列，會做 4 張。'
+    && await box() === ['商品', ...goods].join('\n') && await headed() && same(await texts('header-back'), goods), JSON.stringify(without))
+  await caret(0)
+  await page.keyboard.type('新的一列')
+  await page.keyboard.press('Enter')
+  const above = await t(page, 'batch-header-ask').innerText()
+  await caret(0, 5)
+  await page.keyboard.press('Delete')
+  check(`[${name}] 上面多打一列再刪掉：多的那一列有問，刪掉後還是 4 張`, above.includes('「新的一列」是欄名嗎') && await headed() && same(await texts('header-above'), goods))
+  await caret(0, 2)
+  await page.keyboard.insertText('皮革鑰匙圈')
+  check(`[${name}] 欄名那一列改成一筆資料：照樣做，問一句`, (await t(page, 'batch-header-ask').innerText()).includes('「皮革鑰匙圈」是欄名嗎') && same(await texts('header-data'), ['皮革鑰匙圈', ...goods]))
 
   await choose(page, 'batch-sym-code39')
   await paste('112/A01\nTP+G01\nTP-0001')
