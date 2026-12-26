@@ -28,7 +28,7 @@ const {
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
   templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
-  noteInput, askColumn, usedColumn, reused, firstItems, rowCount, maybeHeader, keepFirstRow, skipFirstRow, contentReview,
+  noteInput, askColumn, usedColumn, reused, firstItems, rowCount, skippedHeader, maybeHeader, keepFirstRow, skipFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -365,7 +365,12 @@ async function startDownload() {
     <!-- ③ 檢查結果 -->
     <section :aria-labelledby="id('check-title')" data-test="batch-check">
       <p :id="id('check-title')" class="zone-label"><span class="icon-badge-sm bg-pop-pink"><span class="i-lucide-list-checks" aria-hidden="true" /></span>{{ t.check.title }}</p>
-      <!-- 「學號 Student ID」可能是欄名，也可能是第一筆：照樣做，但要問。放在最前面，超過上限、還沒有張數時也看得到 -->
+      <!-- 第一列當成欄名、沒有做成碼：勾著就一直寫，那一列換了，字也跟著換。跟下面那句都放在最前面，超過上限、還沒有張數時也看得到 -->
+      <p v-if="skippedHeader" class="text-sm text-ink font-700 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
+        <span class="break-words min-w-0"><span :class="skippedHeader.guessed ? 'i-lucide-triangle-alert text-amber-700' : 'i-lucide-info'" class="mr-1" aria-hidden="true" />{{ t.check.headerUnsure(skippedHeader.line, skippedHeader.text) }}</span>
+        <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepFirstRow">{{ t.check.keepFirstRow }}</button>
+      </p>
+      <!-- 「學號 Student ID」可能是欄名，也可能是第一筆：照樣做，但要問 -->
       <p v-if="maybeHeader" class="text-sm text-ink font-700 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-ask">
         <span class="break-words min-w-0"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.headerAsk(maybeHeader.line, maybeHeader.text) }}</span>
         <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-skip-first-row" @click="skipFirstRow">{{ t.check.headerYes }}</button>
@@ -383,10 +388,6 @@ async function startDownload() {
         </p>
         <p v-if="usedColumn" class="text-sm text-ink mt-1 break-words" :class="reused ? 'font-700' : 'font-600'" data-test="batch-used-column">
           <span v-if="reused" class="i-lucide-info mr-1" aria-hidden="true" />{{ usedColumn }}
-        </p>
-        <p v-if="rowCount?.headerUnsure && rowCount.header" class="text-sm text-ink font-700 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-unsure">
-          <span class="break-words min-w-0"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.headerUnsure(rowCount.header.line, rowCount.header.text) }}</span>
-          <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-keep-first-row" @click="keepFirstRow">{{ t.check.keepFirstRow }}</button>
         </p>
 
         <!-- 前 3 筆直接列出「檔名 → 碼的內容」：選錯欄時檔名看起來是對的，要看內容才知道 -->

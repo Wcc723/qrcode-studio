@@ -387,6 +387,12 @@ describe('選哪一欄做成碼', () => {
     await flushPromises()
     expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「講師 Speaker」是欄名。')
     expect($(w, 'batch-header-ask').exists()).toBe(false)
+    // 按錯了還有路回來：換成寫出沒有做成碼，按「這一列也要做」就恢復，也不再問
+    expect($(w, 'batch-header-unsure').text()).toContain('第 1 列「講師 Speaker」當成欄名，沒有做成碼。')
+    await $(w, 'batch-keep-first-row').trigger('click')
+    await flushPromises()
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+    expect($(w, 'batch-header-ask').exists()).toBe(false)
 
     const again = mount(BatchTool, opts)
     await paste(again, LIST)
@@ -396,86 +402,135 @@ describe('選哪一欄做成碼', () => {
     expect($(again, 'batch-header-ask').exists()).toBe(false)
   })
 
-  it('說過第一列是欄名，後來把那一列刪掉：頂上來的那一筆照樣做', async () => {
-    const w = mount(BatchTool, opts)
-    await paste(w, '學號 Student ID\nA區/3F/14\nA區/3F/15')
-    await $(w, 'batch-skip-first-row').trigger('click')
-    await flushPromises()
-    await edit(w, '學號 Student IDs\nA區/3F/14\nA區/3F/15')
-    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「學號 Student IDs」是欄名。')
-    await edit(w, 'A區/3F/14\nA區/3F/15')
-    expect($(w, 'batch-count').text()).toBe('貼了 2 列，會做 2 張。')
-  })
-
-  it('刪掉欄名後，頂上來的那一筆自己也像欄名、或跟欄名同字：不會默默少做', async () => {
+  describe('自己勾了「第一列是欄名」：勾著就一直寫出哪一列沒有做成碼', () => {
+    const GOODS = '商品\n手作皮件\n乾燥花束\n木質餐具\n羊毛圍巾'
+    const rest = GOODS.slice(3)
+    const told = (w: ReturnType<typeof mount>) => $(w, 'batch-header-unsure')
+    const checked = (w: ReturnType<typeof mount>) => ($(w, 'batch-has-header').element as HTMLInputElement).checked
     const start = async (text: string) => {
       const w = mount(BatchTool, opts)
       await paste(w, text)
-      await $(w, 'batch-skip-first-row').trigger('click')
+      await $(w, 'batch-has-header').setValue(true)
       await flushPromises()
       return w
     }
-    const store = await start('學號 Student ID\n門市\nA區/3F/14\nA區/3F/15')
-    expect($(store, 'batch-header-unsure').exists()).toBe(false)
-    await edit(store, '門市\nA區/3F/14\nA區/3F/15')
-    expect($(store, 'batch-header-unsure').text()).toContain('第 1 列「門市」當成欄名，沒有做成碼。')
-    await $(store, 'batch-keep-first-row').trigger('click')
-    await flushPromises()
-    expect($(store, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
 
-    // 刪欄名時連第一筆的字一起改到
-    const joined = await start('學號 Student ID\nA區/3F/14\nA區/3F/15')
-    await edit(joined, 'B區/3F/14\nA區/3F/15')
-    expect($(joined, 'batch-count').text()).toBe('貼了 2 列，會做 2 張。')
+    it('刪掉那一列：寫的字跟著換成頂上來的那一筆，按一下就補上', async () => {
+      const w = await start(GOODS)
+      expect($(w, 'batch-count').text()).toBe('貼了 5 列，會做 4 張：第 1 列「商品」是欄名。')
+      expect(told(w).text()).toContain('第 1 列「商品」當成欄名，沒有做成碼。')
+      await edit(w, rest)
+      expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 3 張：第 1 列「手作皮件」是欄名。')
+      expect(told(w).text()).toContain('第 1 列「手作皮件」當成欄名，沒有做成碼。')
+      await $(w, 'batch-keep-first-row').trigger('click')
+      await flushPromises()
+      expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 4 張。')
+      expect(told(w).exists()).toBe(false)
+      expect(checked(w)).toBe(false)
+    })
 
-    // 列數沒變、第一列整個換掉：照他說的當欄名，但要寫出來，按一下補得回來
-    const typed = await start('學號 Student ID\nA區/3F/14\nA區/3F/15')
-    await edit(typed, 'B區/3F/13\nA區/3F/14\nA區/3F/15')
-    expect($(typed, 'batch-header-unsure').text()).toContain('第 1 列「B區/3F/13」當成欄名，沒有做成碼。')
-    await $(typed, 'batch-keep-first-row').trigger('click')
-    await flushPromises()
-    expect($(typed, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+    it('一個字一個字改，每一步寫的都是當時的第一列；刪掉再打回來、上面多一列再刪掉，張數不變', async () => {
+      const walks: [string, string[]][] = [
+        [GOODS, [rest, `商${rest}`, `商品${rest}`, GOODS]],
+        [GOODS, [`\n${GOODS}`, `新的一列\n${GOODS}`, GOODS]],
+        [GOODS, [`香氛蠟燭\n${rest}`, `品名\n${rest}`, `https://example.com/1\n${rest}`]],
+        ['座位\n手作皮件\n乾燥花束', ['座位清單\n手作皮件\n乾燥花束', '座位清單\n手作皮件\n乾燥花束\n座位清單', '手作皮件\n乾燥花束\n座位清單',
+          '\n手作皮件\n乾燥花束\n座位清單', '座位\n手作皮件\n乾燥花束\n座位清單', '座位清單\n手作皮件\n乾燥花束\n座位清單']],
+      ]
+      for (const [list, steps] of walks) {
+        const w = await start(list)
+        for (const text of steps) {
+          await edit(w, text)
+          const rows = text.split('\n'), first = rows.findIndex(row => row)
+          expect(told(w).text()).toContain(`第 ${first + 1} 列「${rows[first]}」當成欄名，沒有做成碼。`)
+          expect($(w, 'batch-count').text()).toContain(`會做 ${rows.length - first - 1} 張：第 ${first + 1} 列「${rows[first]}」是欄名`)
+          expect(checked(w)).toBe(true)
+        }
+      }
+    })
 
-    // 復原到刪掉欄名的那一步：中間貼過同一份文字，提醒也還在
-    const undone = await start('學號 Student ID\n門市\nA01\nA02')
-    await edit(undone, '門市\nA01\nA02')
-    await paste(undone, '編號\nA01\nA02')
-    await paste(undone, '門市\nA01\nA02')
-    expect($(undone, 'batch-header-unsure').exists()).toBe(false)
-    for (const text of ['編號\nA01\nA02', '門市\nA01\nA02']) {
-      await $(undone, 'batch-paste').trigger('beforeinput', { inputType: 'historyUndo' })
-      await paste(undone, text)
-    }
-    expect($(undone, 'batch-header-unsure').text()).toContain('第 1 列「門市」當成欄名，沒有做成碼。')
+    it('整份換成別的清單，剛好有同樣的字：重新判斷，一張都不少', async () => {
+      const w = await start('教室\n林沛晴\n高子昂\n許若涵')
+      for (const text of ['辦公室\n教室\n圖書室\n會議室', '教室\n會議室\n圖書室\n辦公室']) {
+        await paste(w, text)
+        expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 4 張。')
+        expect(told(w).exists()).toBe(false)
+        expect(checked(w)).toBe(false)
+      }
+      // 欄名一樣的下一份照舊，還是要寫
+      const next = await start(GOODS)
+      await paste(next, '商品\n香氛蠟燭\n陶瓷杯盤')
+      expect($(next, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「商品」是欄名。')
+      expect(told(next).text()).toContain('第 1 列「商品」當成欄名，沒有做成碼。')
+    })
 
-    // 欄名改過字，再整份換成同一個欄名的清單：沿用他說的，提醒也留著
-    const again = await start('學號 Student ID\nA01x\n王小明')
-    await edit(again, 'B00\nA01x\n王小明')
-    await paste(again, 'B00\nA03\nA04')
-    expect($(again, 'batch-header-unsure').text()).toContain('第 1 列「B00」當成欄名，沒有做成碼。')
+    it('刪到只剩一列，還沒有張數也寫得出來；復原回來照樣寫；清空再打別的就重新判斷', async () => {
+      const w = await start('商品\n林沛晴')
+      await edit(w, '林沛晴')
+      expect($(w, 'batch-count').exists()).toBe(false)
+      expect(told(w).text()).toContain('第 1 列「林沛晴」當成欄名，沒有做成碼。')
+      await $(w, 'batch-keep-first-row').trigger('click')
+      await flushPromises()
+      expect($(w, 'batch-count').text()).toBe('貼了 1 列，會做 1 張。')
+      await $(w, 'batch-paste').trigger('beforeinput', { inputType: 'historyUndo' })
+      await paste(w, '商品\n林沛晴')
+      expect($(w, 'batch-count').text()).toBe('貼了 2 列，會做 1 張：第 1 列「商品」是欄名。')
+      expect(told(w).text()).toContain('「商品」')
 
-    // 按過「這一列也要做」，改別的地方再復原：分不出是哪一次，當成欄名就要寫出來
-    const back = mount(BatchTool, opts)
-    await paste(back, 'A00\nA01\nA02')
-    await $(back, 'batch-has-header').setValue(true)
-    await edit(back, '學號\nA01\nA02')
-    await $(back, 'batch-keep-first-row').trigger('click')
-    await flushPromises()
-    await edit(back, '學號\nA01\nA03')
-    await paste(back, '編號\nA01')
-    await paste(back, '學號\nA01\nA02')
-    await paste(back, '編號\nA02')
-    await $(back, 'batch-paste').trigger('beforeinput', { inputType: 'historyUndo' })
-    await paste(back, '學號\nA01\nA02')
-    expect($(back, 'batch-header-unsure').text()).toContain('第 1 列「學號」當成欄名，沒有做成碼。')
+      const cleared = await start(GOODS)
+      await $(cleared, 'batch-paste').trigger('beforeinput', { inputType: 'deleteContentBackward' })
+      await paste(cleared, '')
+      expect(told(cleared).exists()).toBe(false)
+      await edit(cleared, '林沛晴')
+      expect($(cleared, 'batch-count').text()).toBe('貼了 1 列，會做 1 張。')
+      expect(told(cleared).exists()).toBe(false)
+    })
 
-    // 刪掉一列，或只清空那一列的字、留一列空白
-    for (const text of ['學號 Student ID\nA區/3F/14\nA區/3F/15', '\n學號 Student ID\nA區/3F/14\nA區/3F/15']) {
-      const twin = await start('學號 Student ID\n學號 Student ID\nA區/3F/14\nA區/3F/15')
-      await edit(twin, text)
-      expect($(twin, 'batch-header-ask').text()).toContain('「學號 Student ID」是欄名嗎？')
-      expect($(twin, 'batch-count').text()).toContain('會做 3 張')
-    }
+    it('超過上限也看得到；還在請人選欄時先不寫，選了就寫', async () => {
+      const many = await start(['商品', ...Array.from({ length: 2001 }, (_, i) => `手作皮件${i}`)].join('\n'))
+      expect($(many, 'batch-count').exists()).toBe(false)
+      expect(told(many).text()).toContain('第 1 列「商品」當成欄名，沒有做成碼。')
+
+      const two = await start('商品\t放哪裡\n手作皮件\t二樓\n乾燥花束\t備用\n木質餐具\t待修')
+      expect($(two, 'batch-ask-column').exists()).toBe(true)
+      expect(told(two).exists()).toBe(false)
+      await $(two, 'batch-content-col').setValue('0')
+      await flushPromises()
+      expect($(two, 'batch-count').text()).toBe('貼了 4 列，會做 3 張：第 1 列「商品、放哪裡」是欄名。')
+      expect(told(two).text()).toContain('第 1 列「商品、放哪裡」當成欄名，沒有做成碼。')
+    })
+
+    it('切到別的輸入方式就不寫，切回來還在', async () => {
+      const asked = mount(BatchTool, opts)
+      await paste(asked, '講師 Speaker\n王小明 Amy\n陳大文 David')
+      for (const [w, note] of [[await start(GOODS), 'batch-header-unsure'], [asked, 'batch-header-ask']] as const) {
+        for (const mode of ['lines', 'sequence']) {
+          await $(w, `batch-mode-${mode}`).setValue(true)
+          await flushPromises()
+          expect($(w, note).exists()).toBe(false)
+        }
+        await $(w, 'batch-mode-paste').setValue(true)
+        await flushPromises()
+        expect($(w, note).exists()).toBe(true)
+      }
+    })
+
+    it('程式認得的欄名只在張數那行寫；自己再勾一次就跟著寫。沒把握的用警告圖示，自己勾的不用', async () => {
+      const w = mount(BatchTool, opts)
+      await paste(w, `品名\n${rest}`)
+      expect($(w, 'batch-count').text()).toBe('貼了 5 列，會做 4 張：第 1 列「品名」是欄名。')
+      expect(told(w).exists()).toBe(false)
+      await $(w, 'batch-has-header').setValue(false)
+      await $(w, 'batch-has-header').setValue(true)
+      await flushPromises()
+      expect(told(w).text()).toContain('第 1 列「品名」當成欄名，沒有做成碼。')
+      expect(told(w).find('.i-lucide-triangle-alert').exists()).toBe(false)
+      expect(told(w).find('.i-lucide-info').exists()).toBe(true)
+
+      const guessed = mount(BatchTool, opts)
+      await paste(guessed, '外帶\nA1\nA2\nA3')
+      expect(told(guessed).find('.i-lucide-triangle-alert').exists()).toBe(true)
+    })
   })
 
   it('說過第一列不是欄名，後來改成另一個可能是欄名的：再問一次', async () => {
