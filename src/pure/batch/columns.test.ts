@@ -278,6 +278,37 @@ describe('貼上的文字 → 欄位（跟畫面同一條路）', () => {
   })
 })
 
+describe('中英並列的欄名（「學號 Student ID」），底下的值看不出是編號', () => {
+  const rows = (head: string, ...below: string[]) => detectHeaderRow([[head], ...below.map(v => [v])])
+  const ODD = ['A區/3F/14', '🎁A09', '２樓-79']
+  it.each([
+    '學號 Student ID', 'Asset No. 財產編號', '員工編號 / Emp No.', '編號 ID', 'Serial No. 序號', '票號\nTicket No.', '財產編號AssetNo', '姓名｜Name', '品名 Item',
+  ])('只有一欄：「%s」照樣做成碼，但要問', (head) => { expect(rows(head, ...ODD)).toEqual({ index: -1, sure: false }) })
+  it.each([
+    ['日期 Date', ['樓層 3F', '電梯 B1', '停車 B2']], ['編號 No.', ['第1站', '第2站', '第3站']], ['尺寸 Size', ['Step 1 掃碼', 'Step 2 填表', 'Step 3 送出']],
+  ])('「%s」是一格一張的標示的第一筆：不可以自己拿掉', (head, below) => { expect(rows(head, ...below)).toEqual({ index: -1, sure: false }) })
+  it.each([
+    ['講師 Speaker', ['王小明 Amy', '陳大文 David']], ['設備 ID', ODD], ['编号 No.', ODD], ['QR碼內容 QR Content', ODD], ['部門 Dept.', ['總務處', '會計室']], ['場次 Session', ['上午場', '下午場']],
+    ['姓名 Name', ['電話 Phone', '地址 Address', '日期 Date']], ['價格 Price', ['折扣碼', '運費', '數量 Qty']],
+  ])('「%s」可能是欄名，也可能是第一筆：照樣做成碼，但要問', (head, below) => { expect(rows(head, ...below)).toEqual({ index: -1, sure: false }) })
+  it.each([
+    ['印表機 No.2', ['筆電 2', '投影機 EPSON']], ['Office 365 授權', ['Adobe 授權', 'Figma 授權']], ['洗手間 Restroom', ['出口 Exit', '諮詢台 Information']],
+    ['拿鐵 Latte', ['美式 Americano', '摩卡 Mocha']], ['飲料 Drinks', ['拿鐵 Latte', '美式 Americano']], ['點餐 QR Code', ['繳費 QR Code', '報到 QR Code']], ['王小明 Amy', ['陳大文 David', '林美玲 May']], ['A區/3F/14', ODD],
+  ])('「%s」是資料，不用問', (head, below) => { expect(rows(head, ...below)).toEqual({ index: -1, sure: true }) })
+  it('兩欄以上：至少兩格認得、而且佔一半，才當成欄名（標明不確定）', () => {
+    expect(detectHeaderRow([['學號 Student ID', '姓名 Name'], ['A區/3F/14', '王小明'], ['A區/3F/15', '陳大文']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['菜名 Dish', '價格 Price'], ['蔥爆牛肉', '220'], ['三杯雞', '240']])).toEqual({ index: -1, sure: false })
+    expect(detectHeaderRow([['姓名 Name', '部門 Dept.'], ['王小明', '總務處'], ['陳大文', '會計室']])).toEqual({ index: 0, sure: false })
+    expect(detectHeaderRow([['拿鐵 Latte', '名稱 Name', '熱'], ['美式', '甲', '冰'], ['摩卡', '乙', '冰']])).toEqual({ index: -1, sure: false })
+  })
+  // 往下找欄名會連上面那一列一起少做，中英並列的欄名不參與，照原本的判斷
+  it('不會因為第二列是中英並列的欄名，就把第一列當成大標題', () => {
+    expect(rows('掃描後開啟', '日期 Date', 'A01', 'A02', 'A03', 'A04')).toEqual({ index: 0, sure: false })
+    expect(rows('A區/3F/14', '學號 Student ID', 'A01', 'A02')).toEqual({ index: -1, sure: true })
+    expect(detectHeaderRow([['入口 Entrance', '', ''], ['學號 Student ID', '姓名', '東區'], ['A01', '王小明', '甲'], ['A02', '李小華', '乙']]).index).toBe(-1)
+  })
+})
+
 describe('審查找到的清單', () => {
   const guess = (rows: string[][]) => guessColumns(rows, detectHeaderRow(rows).index).content
   it('貨號只有英文字母，品名反而帶數字：照欄名選貨號', () => {

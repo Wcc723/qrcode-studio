@@ -90,6 +90,9 @@ export interface BatchCopy {
     countEnd: string
     headerUnsure: (line: number, text: string) => string
     keepFirstRow: string
+    headerAsk: (line: number, text: string) => string
+    headerYes: string
+    headerNo: string
     firstItems: (n: number) => string
     firstItemsLabel: (n: number) => string
     firstContent: string
@@ -249,6 +252,9 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       countEnd: '。',
       headerUnsure: (line, text) => `第 ${line} 列「${text}」當成欄名，沒有做成碼。`,
       keepFirstRow: '這一列也要做',
+      headerAsk: (line, text) => `第 ${line} 列「${text}」是欄名嗎？`,
+      headerYes: '是欄名，不要做',
+      headerNo: '不是，照做',
       firstItems: n => `前 ${n} 張的檔名與掃出來的內容，請對一下：`,
       firstItemsLabel: n => `前 ${n} 張掃出來的內容，請對一下：`,
       firstContent: '掃出來的內容：',
@@ -407,6 +413,9 @@ export const batchCopy: Record<Locale, BatchCopy> = {
       countEnd: '.',
       headerUnsure: (line, text) => `Row ${line} ("${text}") was treated as a header, so it has no code.`,
       keepFirstRow: 'Make a code for this row too',
+      headerAsk: (line, text) => `Is row ${line} ("${text}") a header?`,
+      headerYes: 'Yes, skip this row',
+      headerNo: 'No, keep it',
       firstItems: n => (n === 1 ? 'File name and what it scans as. Does this look right?' : `First ${n} file names and what they scan as. Do these look right?`),
       firstItemsLabel: n => (n === 1 ? 'What the first code scans as. Does this look right?' : `What the first ${n} codes scan as. Do these look right?`),
       firstContent: 'Scans as: ',

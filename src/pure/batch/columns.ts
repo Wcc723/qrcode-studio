@@ -244,10 +244,40 @@ const isHeaderOnly = (cell: string) => isHeaderWord(cell) && !MAYBE_DATA.test(he
 /** 欄名寫了是編號的幾種 */
 const ID_ROLES: HeaderRole[] = ['id', 'idword', 'barcode', 'generic', 'serial', 'spot']
 
+const HAN = /[㐀-鿿]/
+
+/** 中英寫在同一格、沒有數字：「場次 Session」「藝術家（Artist）」「拿鐵 Latte」。「印表機 No.2」「A區/3F」不算 */
+function isBilingual(cell: string): boolean {
+  const v = cell.normalize('NFKC').trim()
+  return v.length <= 48 && HAN.test(v) && /[a-z]{2}/i.test(v) && !/\d/.test(v)
+}
+
+/**
+ * 「學號 Student ID」「Asset No. 財產編號」「員工編號 / Emp No.」：在中英交界切開，兩半分開認，都是認得的欄名才算。
+ * clear 是至少一半只會是欄名；either 是兩半都也可能是一筆資料（「講師 Speaker」「部門 Dept.」）
+ */
+function bilingualHeader(cell: string): 'clear' | 'either' | null {
+  if (!isBilingual(cell)) return null
+  const v = cell.normalize('NFKC').replace(/\s+/g, ' ').trim()
+  let best: 'either' | null = null
+  for (let i = 1; i < v.length; i += 1) {
+    if (HAN.test(v[i - 1]!) === HAN.test(v[i]!)) continue
+    const halves = [v.slice(0, i), v.slice(i)].map(half => half.replace(/^[\s/|,、:;\-–—·・]+|[\s/|,、:;\-–—·・]+$/g, ''))
+    // 「QR碼 QR Code」有好幾個交界：一半有中文、另一半只有英文的才算
+    if (HAN.test(halves[0]!) === HAN.test(halves[1]!) || !halves.every(isHeaderWord)) continue
+    if (halves.some(isHeaderOnly)) return 'clear'
+    best = 'either'
+  }
+  return best
+}
+
 export interface HeaderGuess {
   /** 欄名列的索引（第一個不是空白的列，上面有大標題時是大標題底下那一列）；沒有欄名列是 -1 */
   index: number
-  /** 是不是認得的欄名。false 是從底下的值推的，畫面要寫出這一列沒有做成碼，讓人可以改 */
+  /**
+   * 是不是有把握。index 是欄名列時，false 是從底下的值推的，畫面要寫出這一列沒有做成碼，讓人可以改；
+   * index 是 -1 時，false 是第一列照樣做成碼，但也可能是欄名，畫面要問
+   */
   sure: boolean
 }
 
@@ -280,6 +310,7 @@ function belowTitle(rows: readonly string[][], first: number): number {
  *    認得的欄名只有「門市」這種也可能是資料的字，就當成資料；有「貨號」這種只會是欄名的字，就當成欄名但標明不確定
  * 3. 或某一欄底下的值八成以上是編號或網址，第一列那一格卻是沒有數字的文字（「掃描後開啟」），
  *    而且別的欄第一格看起來不像資料。「櫃號、1、2、3」這種寫了是編號、底下全是數字的也算
+ * 4. 都不是，但有一格是中英並列的欄名（「學號 Student ID」），底下是「A區/3F/14」這種看不出是編號的值：見 bilingualRow
  * 最上面只有一格的大標題（「114 年度財產清冊」）底下緊接著欄名時，欄名是下面那一列，大標題不是資料。
  * 只有一列資料時不算有欄名（那一列就是唯一的一筆）。拿不準時當成資料：
  * 多做一張「欄名」在前 3 筆就看得到，少做一張看不出來。
@@ -313,7 +344,31 @@ export function detectHeaderRow(rows: readonly string[][]): HeaderGuess {
   const titled = kinds.some((kind, column) =>
     kind === 'text' && !/\d/.test(head[column]!) && !/^[A-Z]+-[A-Z-]+$/.test(head[column]!) && head[column]!.length <= 40
     && (lettersBelow(column) || mostly(bodyKinds(column), 'code', 'link', ...(ID_ROLES.includes(headerRole(head[column]!)) ? ['number' as const] : []))))
-  return titled ? { index: first, sure: false } : { index: -1, sure: true }
+  if (titled) return { index: first, sure: false }
+  const both = bilingualRow(head, body)
+  return both === 'header' ? { index: first, sure: false } : { index: -1, sure: !both }
+}
+
+/**
+ * 第一列是中英並列的字，是不是欄名。header 當成欄名（畫面會寫這一列沒有做成碼）、ask 照樣做成碼但要問、null 不像欄名。
+ * 少做一張看不出來，所以至少兩欄都認得才替人拿掉。只有一欄一律用問的：「編號 No.」底下是「A區/3F/14」多半是欄名，
+ * 「日期 Date」底下是「樓層 3F、第1站」就是一格一張的標示，光看字分不出來。
+ * 「場次 Session、上午場、下午場」認不得，但第一列寫法跟底下不同，也問。
+ */
+function bilingualRow(head: readonly string[], body: readonly string[][]): 'header' | 'ask' | null {
+  const filled = head.filter(Boolean).length
+  const share = (column: number, test: (cell: string) => boolean) => {
+    const below = body.map(cells => (cells[column] ?? '').trim()).filter(Boolean)
+    return below.length ? below.filter(test).length / below.length : 1
+  }
+  const known = head.flatMap((cell, column) => { const kind = bilingualHeader(cell); return kind ? [{ kind, column }] : [] })
+  if (known.length) {
+    // 底下也是欄名、或也是中英並列，就可能是整份名目
+    const own = known.filter(({ column }) => share(column, c => c.length <= 48 && headerRole(c) !== 'unknown') < 0.5 && share(column, isBilingual) < 0.5)
+    return known.length * 2 >= filled && own.length >= 2 && own.some(({ kind }) => kind === 'clear') ? 'header' : 'ask'
+  }
+  const odd = head.filter((cell, column) => isBilingual(cell) && share(column, isBilingual) < 0.2).length
+  return odd > 0 && odd * 2 >= filled ? 'ask' : null
 }
 
 /* ======================================================================

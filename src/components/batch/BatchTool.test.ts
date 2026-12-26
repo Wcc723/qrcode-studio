@@ -23,6 +23,11 @@ vi.mock('@/utils/batch-export', async (orig) => {
 const opts = { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } }
 const $ = (w: VueWrapper, t: string) => w.find(`[data-test="${t}"]`)
 
+/** 在框裡改字（不是整份換掉） */
+async function edit(w: VueWrapper, text: string) {
+  await $(w, 'batch-paste').trigger('beforeinput', { inputType: 'insertText' })
+  await paste(w, text)
+}
 async function paste(w: VueWrapper, text: string) {
   await $(w, 'batch-paste').setValue(text)
   await flushPromises()
@@ -369,6 +374,136 @@ describe('選哪一欄做成碼', () => {
     await flushPromises()
     expect($(w, 'batch-count').text()).toBe('貼了 4 列，會做 4 張。')
     expect($(w, 'batch-header-unsure').exists()).toBe(false)
+  })
+
+  it('第一列可能是欄名、也可能是第一筆：照樣做，問一句；按「是欄名」就拿掉，按「不是」就不再問', async () => {
+    const w = mount(BatchTool, opts)
+    const LIST = '講師 Speaker\n王小明 Amy\n陳大文 David'
+    await paste(w, LIST)
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+    expect($(w, 'batch-header-ask').text()).toContain('第 1 列「講師 Speaker」是欄名嗎？')
+    expect($(w, 'batch-header-unsure').exists()).toBe(false)
+    await $(w, 'batch-skip-first-row').trigger('click')
+    await flushPromises()
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「講師 Speaker」是欄名。')
+    expect($(w, 'batch-header-ask').exists()).toBe(false)
+
+    const again = mount(BatchTool, opts)
+    await paste(again, LIST)
+    await $(again, 'batch-first-row-is-data').trigger('click')
+    await flushPromises()
+    expect($(again, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+    expect($(again, 'batch-header-ask').exists()).toBe(false)
+  })
+
+  it('說過第一列是欄名，後來把那一列刪掉：頂上來的那一筆照樣做', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '學號 Student ID\nA區/3F/14\nA區/3F/15')
+    await $(w, 'batch-skip-first-row').trigger('click')
+    await flushPromises()
+    await edit(w, '學號 Student IDs\nA區/3F/14\nA區/3F/15')
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「學號 Student IDs」是欄名。')
+    await edit(w, 'A區/3F/14\nA區/3F/15')
+    expect($(w, 'batch-count').text()).toBe('貼了 2 列，會做 2 張。')
+  })
+
+  it('刪掉欄名後，頂上來的那一筆自己也像欄名、或跟欄名同字：不會默默少做', async () => {
+    const start = async (text: string) => {
+      const w = mount(BatchTool, opts)
+      await paste(w, text)
+      await $(w, 'batch-skip-first-row').trigger('click')
+      await flushPromises()
+      return w
+    }
+    const store = await start('學號 Student ID\n門市\nA區/3F/14\nA區/3F/15')
+    expect($(store, 'batch-header-unsure').exists()).toBe(false)
+    await edit(store, '門市\nA區/3F/14\nA區/3F/15')
+    expect($(store, 'batch-header-unsure').text()).toContain('第 1 列「門市」當成欄名，沒有做成碼。')
+    await $(store, 'batch-keep-first-row').trigger('click')
+    await flushPromises()
+    expect($(store, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+
+    // 刪欄名時連第一筆的字一起改到
+    const joined = await start('學號 Student ID\nA區/3F/14\nA區/3F/15')
+    await edit(joined, 'B區/3F/14\nA區/3F/15')
+    expect($(joined, 'batch-count').text()).toBe('貼了 2 列，會做 2 張。')
+
+    // 列數沒變、第一列整個換掉：照他說的當欄名，但要寫出來，按一下補得回來
+    const typed = await start('學號 Student ID\nA區/3F/14\nA區/3F/15')
+    await edit(typed, 'B區/3F/13\nA區/3F/14\nA區/3F/15')
+    expect($(typed, 'batch-header-unsure').text()).toContain('第 1 列「B區/3F/13」當成欄名，沒有做成碼。')
+    await $(typed, 'batch-keep-first-row').trigger('click')
+    await flushPromises()
+    expect($(typed, 'batch-count').text()).toBe('貼了 3 列，會做 3 張。')
+
+    // 復原到刪掉欄名的那一步：中間貼過同一份文字，提醒也還在
+    const undone = await start('學號 Student ID\n門市\nA01\nA02')
+    await edit(undone, '門市\nA01\nA02')
+    await paste(undone, '編號\nA01\nA02')
+    await paste(undone, '門市\nA01\nA02')
+    expect($(undone, 'batch-header-unsure').exists()).toBe(false)
+    for (const text of ['編號\nA01\nA02', '門市\nA01\nA02']) {
+      await $(undone, 'batch-paste').trigger('beforeinput', { inputType: 'historyUndo' })
+      await paste(undone, text)
+    }
+    expect($(undone, 'batch-header-unsure').text()).toContain('第 1 列「門市」當成欄名，沒有做成碼。')
+
+    // 欄名改過字，再整份換成同一個欄名的清單：沿用他說的，提醒也留著
+    const again = await start('學號 Student ID\nA01x\n王小明')
+    await edit(again, 'B00\nA01x\n王小明')
+    await paste(again, 'B00\nA03\nA04')
+    expect($(again, 'batch-header-unsure').text()).toContain('第 1 列「B00」當成欄名，沒有做成碼。')
+
+    // 按過「這一列也要做」，改別的地方再復原：分不出是哪一次，當成欄名就要寫出來
+    const back = mount(BatchTool, opts)
+    await paste(back, 'A00\nA01\nA02')
+    await $(back, 'batch-has-header').setValue(true)
+    await edit(back, '學號\nA01\nA02')
+    await $(back, 'batch-keep-first-row').trigger('click')
+    await flushPromises()
+    await edit(back, '學號\nA01\nA03')
+    await paste(back, '編號\nA01')
+    await paste(back, '學號\nA01\nA02')
+    await paste(back, '編號\nA02')
+    await $(back, 'batch-paste').trigger('beforeinput', { inputType: 'historyUndo' })
+    await paste(back, '學號\nA01\nA02')
+    expect($(back, 'batch-header-unsure').text()).toContain('第 1 列「學號」當成欄名，沒有做成碼。')
+
+    // 刪掉一列，或只清空那一列的字、留一列空白
+    for (const text of ['學號 Student ID\nA區/3F/14\nA區/3F/15', '\n學號 Student ID\nA區/3F/14\nA區/3F/15']) {
+      const twin = await start('學號 Student ID\n學號 Student ID\nA區/3F/14\nA區/3F/15')
+      await edit(twin, text)
+      expect($(twin, 'batch-header-ask').text()).toContain('「學號 Student ID」是欄名嗎？')
+      expect($(twin, 'batch-count').text()).toContain('會做 3 張')
+    }
+  })
+
+  it('說過第一列不是欄名，後來改成另一個可能是欄名的：再問一次', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '日期 Date\nA區/3F/14\nA區/3F/15')
+    await $(w, 'batch-first-row-is-data').trigger('click')
+    await flushPromises()
+    await edit(w, '日期 Date\nA區/3F/14\nA區/3F/16')
+    expect($(w, 'batch-header-ask').exists()).toBe(false)
+    await edit(w, '學號 Student ID\nA區/3F/14\nA區/3F/16')
+    expect($(w, 'batch-header-ask').text()).toContain('第 1 列「學號 Student ID」是欄名嗎？')
+  })
+
+  it('剛好 2,000 筆加一列欄名：超過上限時也問得到，按「是欄名」就能做', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, ['學號 Student ID', ...Array.from({ length: 2000 }, (_, i) => `A區/3F/${i}`)].join('\n'))
+    expect($(w, 'batch-count').exists()).toBe(false)
+    await $(w, 'batch-skip-first-row').trigger('click')
+    await flushPromises()
+    expect($(w, 'batch-count').text()).toContain('貼了 2,001 列，會做 2,000 張')
+  })
+
+  it('兩欄都是中英並列的欄名：當成欄名，寫出沒有做成碼', async () => {
+    const w = mount(BatchTool, opts)
+    await paste(w, '學號 Student ID\t姓名 Name\nA區/3F/14\t王小明\nA區/3F/15\t陳大文')
+    expect($(w, 'batch-count').text()).toBe('貼了 3 列，會做 2 張：第 1 列「學號 Student ID、姓名 Name」是欄名。')
+    expect($(w, 'batch-header-unsure').text()).toContain('第 1 列「學號 Student ID、姓名 Name」當成欄名，沒有做成碼。')
+    expect($(w, 'batch-header-ask').exists()).toBe(false)
   })
 
   it('空白列、有問題的列都算進「為什麼少做」；混了幾筆不是網址的會列出是哪幾列', async () => {

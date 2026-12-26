@@ -28,7 +28,7 @@ const {
   template, symbology, ec, onError, output, format, qrSize, barcodeScale,
   table, headerCells, columns, sequence, sequenceShown, sourceRows, linesLookTabular,
   templateCheck, checked, ready, failed, duplicates, appendedCount, hasStoreCodes, fileNames, blocker,
-  noteInput, askColumn, usedColumn, reused, firstItems, rowCount, keepFirstRow, contentReview,
+  noteInput, askColumn, usedColumn, reused, firstItems, rowCount, maybeHeader, keepFirstRow, skipFirstRow, contentReview,
   previewTiles, busy, progress, status, exportError, download, cancel,
 } = useBatch(locale)
 
@@ -365,6 +365,12 @@ async function startDownload() {
     <!-- ③ 檢查結果 -->
     <section :aria-labelledby="id('check-title')" data-test="batch-check">
       <p :id="id('check-title')" class="zone-label"><span class="icon-badge-sm bg-pop-pink"><span class="i-lucide-list-checks" aria-hidden="true" /></span>{{ t.check.title }}</p>
+      <!-- 「學號 Student ID」可能是欄名，也可能是第一筆：照樣做，但要問。放在最前面，超過上限、還沒有張數時也看得到 -->
+      <p v-if="maybeHeader" class="text-sm text-ink font-700 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1" data-test="batch-header-ask">
+        <span class="break-words min-w-0"><span class="i-lucide-triangle-alert mr-1 text-amber-700" aria-hidden="true" />{{ t.check.headerAsk(maybeHeader.line, maybeHeader.text) }}</span>
+        <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-skip-first-row" @click="skipFirstRow">{{ t.check.headerYes }}</button>
+        <button type="button" class="chip bg-white !text-sm !px-3 !py-1.5 hover:bg-pop-sun transition" data-test="batch-first-row-is-data" @click="keepFirstRow">{{ t.check.headerNo }}</button>
+      </p>
       <p v-if="askColumn" class="text-sm text-ink font-700">{{ askColumn }}</p>
       <p v-else-if="!checked.length" class="text-sm text-muted font-600">{{ t.check.empty }}</p>
       <template v-else>
