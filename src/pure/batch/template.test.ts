@@ -53,6 +53,11 @@ describe('applyTemplate', () => {
 
   it('落單的 surrogate 不會讓轉碼丟錯', () => {
     expect(applyTemplate('https://e.com/{編號}', 'a\uD800b')).toBe('https://e.com/a%EF%BF%BDb')
+    const sent = (value: string) => decodeURIComponent(applyTemplate('https://e.com/{編號}', value).slice('https://e.com/'.length))
+    expect(sent('\uDC00')).toBe('\uFFFD')
+    expect(sent('\uD800\uD800\uD800\uFE0F')).toBe('\uFFFD\uFFFD\uFFFD\uFE0F')
+    // 成對的不動，前後多出來的半個才換
+    expect(sent('\uD83D\u{1F600}\uDE00中')).toBe('\uFFFD\u{1F600}\uFFFD中')
   })
 
   it('範本前後的空白去掉', () => {

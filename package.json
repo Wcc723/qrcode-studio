@@ -7,9 +7,10 @@
     "dev": "vite",
     "prebuild": "npm run typecheck && npm run test",
     "build": "vite-ssg build && node scripts/gen-sitemap.mjs",
-    "postbuild": "npm run seo:audit",
+    "postbuild": "npm run safari:check && npm run seo:audit",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
+    "safari:check": "node scripts/old-safari-check.mjs",
     "seo:audit": "node scripts/seo/audit.mjs --dist dist/qrcode-studio",
     "deploy": "rm -rf dist && npm run build && wrangler deploy",
     "cf:preview": "npm run build && wrangler dev"

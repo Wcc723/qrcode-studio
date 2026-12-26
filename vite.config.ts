@@ -8,7 +8,13 @@ export default defineConfig({
   // build.outDir 一起搬，讓 dist 內檔案路徑與線上 URL 路徑一一對齊，
   // wrangler 的 assets.directory 才能維持 ./dist。
   base: '/qrcode-studio/',
-  build: { outDir: 'dist/qrcode-studio' },
+  build: {
+    outDir: 'dist/qrcode-studio',
+    // Vite 預設只顧到 Safari 16.4，會把 (max-width: 640px) 縮寫成 (width<=640px)。16.3 以前不認得這種寫法，
+    // 整段 @media 不成立，手機版面就不見了。其他瀏覽器照 Vite 的預設，只把 Safari 往前推。
+    // scripts/old-safari-check.mjs 會在產物上擋
+    cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari15.4', 'ios15.4'],
+  },
   plugins: [vue(), UnoCSS()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   ssgOptions: {

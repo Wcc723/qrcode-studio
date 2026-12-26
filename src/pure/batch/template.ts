@@ -41,9 +41,13 @@ export function checkTemplate(template: string, locale: Locale = 'zh-TW'): Templ
   return { ok: true, isUrl: URL_TEMPLATE.test(t), empty: false }
 }
 
-/** 落單的 surrogate 換成 U+FFFD，encodeURIComponent 才不會丟 URIError */
+/**
+ * 落單的 surrogate 換成 U+FFFD，encodeURIComponent 才不會丟 URIError。
+ * 成對的先整對比到、原樣放回去，剩下的就是落單的。不能用往回看的寫法（Safari 16.3 以前整個檔讀不進去），
+ * 也不能用 u 旗標：WebKit 遇到連續好幾個落單的會漏掉。
+ */
 function wellFormed(s: string): string {
-  return s.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '�')
+  return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (m) => (m.length === 2 ? m : '�'))
 }
 
 /** 把值代入範本。範本要先通過 `checkTemplate`；留白時回傳值本身。 */

@@ -36,7 +36,7 @@
 
 ```bash
 npm run dev         # 本機開發，網址會帶 /qrcode-studio/ 前綴
-npm run build       # 測試 → vite-ssg build → SEO 稽核（見下方「把關」）
+npm run build       # 測試 → vite-ssg build → 舊版 Safari 檢查 → SEO 稽核（見下方「把關」）
 npm run preview     # 預覽 build 結果
 npm run test        # vitest
 npm run seo:audit   # 稽核 dist/qrcode-studio
@@ -58,8 +58,11 @@ Node 版本照 `.nvmrc`（22），但測試在 Node 25 也要過：`test/setup/w
 repo 內**沒有** GitHub Actions（移除經過見 `docs/deploy.md`）。
 
 **把關綁在 npm 生命週期上**，不是後台欄位：Workers Builds 只吃一條建置命令，所以用
-`prebuild`（跑測試）與 `postbuild`（跑 SEO 稽核）掛在 `build` 上。任一步失敗就中止，
+`prebuild`（跑測試）與 `postbuild`（跑舊版 Safari 檢查與 SEO 稽核）掛在 `build` 上。任一步失敗就中止，
 部署不會發生。
+
+`scripts/old-safari-check.mjs` 擋兩種 Safari 16.3 以前不認得的寫法：往回看的正規式 `(?<=…)`、`(?<!…)`（整個檔讀不進去，
+頁面按什麼都沒反應），和用 `<` `>` `=` 寫範圍的 `@media`（那一段版面整個不套用，`vite.config.ts` 的 `cssTarget` 不讓 Vite 縮寫成這樣）。
 
 ## 子路徑部署：四個不可改動點
 
