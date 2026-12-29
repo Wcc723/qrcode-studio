@@ -62,9 +62,9 @@ wrangler 只在陣列裡有 `custom_domain` 條目時才會呼叫 `publishCustom
 
 ## 站群與搬站
 
-工具站正陸續從 `<slug>.pocketool.app` 子網域搬到 hub 的子路徑。**本站已於 2026-09-07 搬完**，
-與 `compound-calculator`、`kaomoji` 同一模式；`tw-life-calc` 與 `zipcode` 待搬，
-`beyblade` 與 `speak-cards` 站長決定不搬。逐站現況以 hub 的 `CLAUDE.md` 對照表為準。
+工具站都放在 hub 的子路徑（`www.pocketool.app/<slug>/`）。**本站已於 2026-09-07 從子網域搬完**，
+舊網址 `qrcode-studio.pocketool.app` 帶路徑一跳 301 到 `www.pocketool.app/qrcode-studio/`。
+其他站的搬遷與停止提供不在這份文件記。
 
 ## 部署方式的沿革
 

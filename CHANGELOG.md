@@ -3,7 +3,7 @@
 本檔記錄使用者感知得到的改版。版本號與 `package.json` 的 `version` 一致，
 tag 在部署成功且線上驗過之後才打。
 
-## [1.15.2] - 未發布
+## [1.15.2] - 2026-12-29
 
 ### 修正
 
@@ -36,7 +36,7 @@ tag 在部署成功且線上驗過之後才打。
 - `npm run build` 會在產物上檢查舊版 Safari 不認得的正規式與 `@media`（`scripts/old-safari-check.mjs`），有就停下來。
 - 存圖的規則在 `src/utils/drawn-canvas.ts`；`tests/e2e/blank-image-page.mjs` 在 Chrome 與 WebKit 把畫布清空再按下載、複製，把存到的圖讀回來。
 
-## [1.15.1] - 未發布
+## [1.15.1] - 2026-12-29
 
 ### 修正
 
@@ -60,7 +60,7 @@ tag 在部署成功且線上驗過之後才打。
 - 編碼與解碼共用同一份純函式：`src/pure/webUrl.ts`、`phoneNumber.ts`、`mailto.ts`、`vcard.ts`；解析結果的 `data` 是 null 代表放不進表單（規則見 `docs/scan.md`）。
 - 欄位下方的訊息用 `src/components/inputs/FieldMessage.vue` 與 `src/composables/useFieldMessage.ts`。
 
-## [1.15.0] - 未發布
+## [1.15.0] - 2026-12-29
 
 ### 變更
 

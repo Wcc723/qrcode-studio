@@ -56,7 +56,7 @@ repo 裡的自動測試驗得到排版的數字與碼讀不讀得回來（純函
 
 ## 英文版（Letter 標籤紙；英文頁 2026-12 拿掉，加回來之前不用跑）
 
-英文版的批次頁（`/qrcode-studio/en/batch/`）印的是 Letter（8.5 × 11 in）。手邊有 Letter 白紙與一種跟 Avery 同規格的標籤紙
+英文版的批次頁（`/qrcode-studio/en/batch/`）在 v1.15.0 拿掉，Letter 標籤紙的程式還在、沒有頁面用到（見 `docs/batch.md`）。頁面加回來之後，它印的是 Letter（8.5 × 11 in）。手邊有 Letter 白紙與一種跟 Avery 同規格的標籤紙
 （最常見的是 5160：30 格、2⅝ × 1 in）時，用 Windows 的 Chrome 跑一次：
 
 | # | 步驟 | 要看到 | Chrome |
